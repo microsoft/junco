@@ -3,6 +3,33 @@ import type { DataflowGraph } from "./dataflow-graph.js";
 import type { NodeId } from "./identity.js";
 import type { FinalMessages, Message, ParentView } from "./node.js";
 
+/** One external process a node ran; `at` is the runner's ISO capture time. */
+export type DataflowProcessEvent = {
+  readonly process: string;
+  readonly at: string;
+} & (
+  | {
+      readonly phase: "start";
+      readonly label: string;
+      readonly command: string;
+      readonly args: readonly string[];
+      readonly cwd: string;
+      readonly seed: string;
+      readonly stagedDir?: string;
+    }
+  | {
+      readonly phase: "output";
+      readonly stream: "stdout" | "stderr";
+      readonly text: string;
+    }
+  | {
+      readonly phase: "end";
+      readonly outcome: "exit" | "cancelled" | "timeout" | "error";
+      readonly exitCode: number | null;
+      readonly error?: string;
+    }
+);
+
 /**
  * Pluggable execution observer. {@link DataflowGraph.evaluate} calls `startRun` once around the
  * complete planning/execution scope and reports every actual generator activation through the
@@ -21,6 +48,12 @@ export interface DataflowTracer {
   startRun<S, N extends TSchema, T, EH>(
     graph: DataflowGraph<S, N, T, EH>,
   ): DataflowRunTrace<N, T>;
+  /** Observe synchronously; snapshot anything retained without altering the computation. */
+  process?<S, N extends TSchema, T, EH>(
+    graph: DataflowGraph<S, N, T, EH>,
+    node: NodeId,
+    event: DataflowProcessEvent,
+  ): void;
 }
 
 /** Observer for one evaluation scope. */

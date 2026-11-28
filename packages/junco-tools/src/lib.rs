@@ -33,7 +33,9 @@ use napi::bindgen_prelude::{Buffer, Either, PromiseRaw, Undefined};
 use napi::{Env, Error, Result};
 use napi_derive::napi;
 
-use frontend::{MemoryPeakCallback, OutputCallback, PolicyCallback, ResourceCallback};
+use frontend::{
+    MemoryPeakCallback, OutputCallback, PolicyCallback, ResourceCallback, StartedCallback,
+};
 use mux::{RunState, Session};
 use policy::NativePolicy;
 use process::{CloseTimeout, ProcessState};
@@ -74,6 +76,13 @@ pub struct NativeResourceOptions {
     /// Positive monitor interval in milliseconds. Requires a mux-wide `onResourceEvent`
     /// callback or `measureMemory` for per-command reporting.
     pub monitor_interval_ms: Option<f64>,
+}
+
+/// The shell one `start` opened: its Btrfs seed and work tree for managed commands.
+#[napi(object)]
+pub struct NativeRunStarted {
+    pub seed: String,
+    pub staged_dir: String,
 }
 
 /// Cumulative accounting of one pipeline's cgroup; durations in milliseconds.
@@ -500,11 +509,23 @@ impl NativeMux {
         on_data: OutputCallback,
         #[napi(ts_arg_type = "(error: Error | null, bytes: number) => void")]
         on_memory_peak: Option<MemoryPeakCallback>,
+        #[napi(ts_arg_type = "(error: Error | null, data: Buffer) => void")] on_stderr: Option<
+            OutputCallback,
+        >,
+        #[napi(ts_arg_type = "(error: Error | null, data: NativeRunStarted) => void")]
+        on_started: Option<StartedCallback>,
     ) -> Result<NativeRun> {
         Ok(NativeRun {
             state: self
                 .session
-                .start(options, self.owner.clone(), on_data, on_memory_peak)
+                .start(
+                    options,
+                    self.owner.clone(),
+                    on_data,
+                    on_memory_peak,
+                    on_stderr,
+                    on_started,
+                )
                 .map_err(Error::from_reason)?,
         })
     }

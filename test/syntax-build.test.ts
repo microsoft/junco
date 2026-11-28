@@ -2390,6 +2390,47 @@ for (const transport of ["value", "return"] as const)
     }
   });
 
+test("a recorder forwards a code node's process events to the caller's tracer", async () => {
+  const seen: unknown[] = [];
+  const event: tracer.DataflowProcessEvent = {
+    phase: "start",
+    process: "p",
+    at: new Date().toISOString(),
+    label: "x",
+    command: "x",
+    args: [],
+    cwd: "/",
+    seed: "/",
+  };
+  const Work: DeterministicNode = (c) =>
+    new Deterministic<TSchema, unknown>(async function* () {
+      yield [];
+      c.graph.tracer.process?.(c.graph, graph.NodeId.create(c.node), event);
+      return assistant("done");
+    }, c.policy);
+  const execution = await build(
+    codeDocument("Work"),
+    options({
+      args: {
+        recorder: probeRecorder().recorder,
+        code: { Work },
+        tracer: {
+          startRun: (g) => new tracer.DummyTracer().startRun(g),
+          process: (g, node, event) => {
+            seen.push([g, node, event]);
+          },
+        },
+      },
+    }),
+  );
+  try {
+    await execution.run();
+    assert.deepEqual(seen, [[execution.graph, "Work", event]]);
+  } finally {
+    await execution.graph.close();
+  }
+});
+
 test("explicit widths serialize real activations and nested work uses the shared tracer", async () => {
   const seen = new Set<unknown>();
   let running = 0,

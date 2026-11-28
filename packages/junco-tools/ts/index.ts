@@ -13,6 +13,7 @@ export type {
   NativeResourceEvent,
   NativeResourceOptions,
   NativeRunResult,
+  NativeRunStarted,
 } from "../native/index.js";
 export {
   AstEditTool,
@@ -92,6 +93,11 @@ export {
 export type { NativeModule } from "./native.js";
 export { ShellMuxOperations } from "./operations.js";
 export { EmptyPolicy, LockPolicy, Policy } from "./policy.js";
+export {
+  type ProcessRequest,
+  type ProcessResult,
+  runProcess,
+} from "./process-runner.js";
 export {
   beginOperation,
   captureRecorder,

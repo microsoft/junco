@@ -12,6 +12,7 @@ use marsh_core::shellmux::{
     ShellFrontend, ShellId, ShellMux, SpawnOptions, WaitError,
 };
 use marsh_core::{ManagedCancellation, PolicyObserver, Principal, ShellError, ShellErrorKind};
+use napi::threadsafe_function::ThreadsafeFunctionCallMode;
 use tokio::runtime::Handle;
 use tokio::sync::{oneshot, watch};
 use tokio::task::{Id, JoinHandle};
@@ -19,10 +20,11 @@ use tokio::time::Instant;
 
 use crate::frontend::{
     Frontend, MemoryPeakCallback, OutputCallback, OutputRoute, PolicyLog, ResourceLog,
+    StartedCallback,
 };
 use crate::process::{Admission, Admitted, ExecLine, ProcessState, ProcessTask, process_channels};
 use crate::tool::JuncoTool;
-use crate::{NativeProcessOptions, NativeRunOptions, NativeRunResult};
+use crate::{NativeProcessOptions, NativeRunOptions, NativeRunResult, NativeRunStarted};
 
 pub(crate) type RunResult = Result<NativeRunResult, RoutedError>;
 type CloseResult = Result<(), String>;
@@ -328,10 +330,15 @@ impl Session {
         owner: Option<Principal>,
         callback: OutputCallback,
         peak: Option<MemoryPeakCallback>,
+        stderr: Option<OutputCallback>,
+        started: Option<StartedCallback>,
     ) -> Result<Arc<RunState>, String> {
         let timeout = native_timeout(options.timeout_ms)?;
         let (state, result_sender) = RunState::pending();
-        let route = OutputRoute::new(callback);
+        let route = match stderr {
+            Some(stderr) => OutputRoute::separate(callback, stderr),
+            None => OutputRoute::new(callback),
+        };
         let runtime = self.runtime.clone();
         let seed = self.seed.clone();
         let principal = options.principal.clone();
@@ -347,6 +354,7 @@ impl Session {
                 route,
                 timeout,
                 peak,
+                started,
             }
             .run()
         })?;
@@ -654,6 +662,7 @@ struct RunTask {
     route: Arc<OutputRoute>,
     timeout: Option<Duration>,
     peak: Option<MemoryPeakCallback>,
+    started: Option<StartedCallback>,
 }
 
 impl RunTask {
@@ -668,6 +677,7 @@ impl RunTask {
             route,
             timeout,
             peak,
+            started,
         } = self;
         let NativeRunOptions {
             command,
@@ -681,8 +691,10 @@ impl RunTask {
             return Ok(cancelled_result(None, false));
         }
         let filesystem = Arc::clone(&backend.filesystem);
-        let directory = runtime
-            .spawn_blocking(move || working_directory(&cwd, &seed, filesystem.as_ref()))
+        let (directory, seed) = runtime
+            .spawn_blocking(move || {
+                working_directory(&cwd, &seed, filesystem.as_ref()).map(|dir| (dir, seed))
+            })
             .await
             .map_err(|error| format!("Cannot resolve working directory: {error}"))??;
         if state.is_cancelled() {
@@ -719,6 +731,22 @@ impl RunTask {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .register(shell.sandbox().uid.clone(), Arc::clone(&route));
+        if let Some(started) = started
+            && let Some((parent, name)) = seed.parent().zip(seed.file_name())
+        {
+            let staged = parent
+                .join(".marsh")
+                .join(name)
+                .join("snap")
+                .join(shell.sandbox().uid.as_str());
+            started.call(
+                Ok(NativeRunStarted {
+                    seed: seed.to_string_lossy().into_owned(),
+                    staged_dir: staged.to_string_lossy().into_owned(),
+                }),
+                ThreadsafeFunctionCallMode::NonBlocking,
+            );
+        }
         let result = run_job(&shell, &state, &route, &command, timeout).await;
         backend
             .frontend

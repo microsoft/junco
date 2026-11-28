@@ -8,7 +8,7 @@ use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi::{Status, bindgen_prelude::ToNapiValue};
 use tokio::sync::{oneshot, watch};
 
-use crate::{NativePolicyDecision, NativeResourceEvent, NativeResourceSample};
+use crate::{NativePolicyDecision, NativeResourceEvent, NativeResourceSample, NativeRunStarted};
 
 pub(crate) type OutputCallback = ThreadsafeFunction<Buffer, ()>;
 pub(crate) type PolicyCallback =
@@ -16,6 +16,8 @@ pub(crate) type PolicyCallback =
 pub(crate) type ResourceCallback =
     ThreadsafeFunction<NativeResourceEvent, (), NativeResourceEvent, Status, true, true>;
 pub(crate) type MemoryPeakCallback = ThreadsafeFunction<f64, (), f64, Status, true, true>;
+pub(crate) type StartedCallback =
+    ThreadsafeFunction<NativeRunStarted, (), NativeRunStarted, Status, true, true>;
 
 #[derive(Default)]
 struct RouteProgress {
@@ -24,8 +26,7 @@ struct RouteProgress {
     failure: Option<String>,
 }
 
-/// Where a route delivers a shell's bytes: one-shot runs merge both pipe streams into one
-/// callback, a persistent process keeps standard output and standard error apart.
+/// A shell's byte destination: merged by default, or split by stream.
 enum Destination {
     Merged(OutputCallback),
     Separate {

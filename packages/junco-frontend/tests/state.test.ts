@@ -10,8 +10,8 @@ import type { FrontendEvent, FrontendEventBody } from "../server/index.ts";
 
 let seq = 0;
 const at = "2026-01-01T00:00:00.000Z";
-const step = (state: State, body: FrontendEventBody): State =>
-  reduce(state, { seq: ++seq, at, ...body } as FrontendEvent);
+const step = (state: State, body: FrontendEventBody, time = at): State =>
+  reduce(state, { seq: ++seq, at: time, ...body } as FrontendEvent);
 
 const task = {
   kind: "prompt",
@@ -154,6 +154,96 @@ test("a tool start and end fold into one call", () => {
       endedAt: at,
     }),
   ]);
+});
+
+const build = {
+  kind: "process",
+  graph: 1,
+  node: "work",
+  process: "p1",
+} as const;
+
+test("process events fold into one record with separate streams and stay out of the log", () => {
+  const command = {
+    label: "demo",
+    command: "sh",
+    args: ["-c", "exit 3"],
+    cwd: "/seed/src",
+    seed: "/seed",
+    stagedDir: "/.marsh/seed/snap/123",
+  };
+  let state = step(EMPTY, { ...build, phase: "start", ...command });
+  state = step(state, {
+    ...build,
+    phase: "output",
+    stream: "stdout",
+    text: "out",
+  });
+  state = step(state, {
+    ...build,
+    phase: "output",
+    stream: "stderr",
+    text: "err",
+  });
+  const endedAt = "2026-01-01T00:01:00.000Z";
+  state = step(
+    state,
+    { ...build, phase: "end", outcome: "exit", exitCode: 3 },
+    endedAt,
+  );
+  expect(state.processes).toEqual({
+    "1|work|p1": {
+      key: "1|work|p1",
+      graph: 1,
+      node: "work",
+      process: "p1",
+      startedAt: at,
+      ...command,
+      stdout: "out",
+      stderr: "err",
+      endedAt,
+      outcome: "exit",
+      exitCode: 3,
+      error: undefined,
+    },
+  });
+  expect(state.log).toBe(EMPTY.log);
+});
+
+test("replay without a process start retains the output tail and accepts a lone end", () => {
+  const output = { ...build, phase: "output", stream: "stderr" } as const;
+  const tail = "b".repeat(65_536);
+  const first = step(EMPTY, { ...output, text: "a".repeat(4_464) + tail });
+  expect(first.processes["1|work|p1"]).toMatchObject({
+    startedAt: at,
+    label: "(unknown command)",
+    command: "",
+    args: [],
+    cwd: "",
+    seed: "",
+    stdout: "",
+    stderr: tail,
+  });
+  let state = step(first, { ...output, text: "!" });
+  state = step(state, {
+    ...build,
+    graph: 2,
+    phase: "end",
+    outcome: "error",
+    exitCode: null,
+    error: "refused",
+  });
+  expect(state.processes["1|work|p1"]?.stderr).toBe(tail.slice(1) + "!");
+  expect(state.processes["2|work|p1"]).toMatchObject({
+    label: "(unknown command)",
+    startedAt: at,
+    endedAt: at,
+    outcome: "error",
+    exitCode: null,
+    error: "refused",
+    stdout: "",
+    stderr: "",
+  });
 });
 
 test("only complete tasks are tasks", () => {

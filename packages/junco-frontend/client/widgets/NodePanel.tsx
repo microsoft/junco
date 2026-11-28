@@ -1,5 +1,6 @@
 import type { FrontendEvent } from "../../server/events.ts";
 import type { State } from "../state.ts";
+import { ProcessList } from "./ProcessList.tsx";
 
 const MAX_ROWS = 200;
 
@@ -50,6 +51,7 @@ export function NodePanel({
         g{graph}/{node} — {info?.live ?? "unknown"}
       </h3>
       {info?.description && <p>{info.description}</p>}
+      <ProcessList state={state} graph={graph} node={node} />
       {rows.map((event) => (
         <details key={event.seq}>
           <summary>

@@ -6,6 +6,7 @@ import type { Events } from "@earendil-works/pi-agent-core";
 import { contentText } from "@earendil-works/pi-ai";
 import {
   DataflowGraph,
+  type DataflowProcessEvent,
   type DataflowRunTrace,
   type DataflowStepTrace,
   type DataflowTracer,
@@ -126,13 +127,25 @@ export class JuncoFrontend implements DataflowTracer {
     return app;
   }
 
-  #push(body: FrontendEventBody): void {
+  #push(body: FrontendEventBody, at = new Date().toISOString()): void {
     if (this.#closing !== undefined) return;
     const seq = this.#events.length + 1;
-    const data = JSON.stringify({ seq, at: new Date().toISOString(), ...body });
+    const data = JSON.stringify({ seq, at, ...body });
     this.#events.push(data);
     for (const client of this.#clients)
       client.write(`id: ${seq}\ndata: ${data}\n\n`);
+  }
+
+  process<S, N extends TSchema, T, EH>(
+    graph: DataflowGraph<S, N, T, EH>,
+    node: NodeIdType,
+    event: DataflowProcessEvent,
+  ): void {
+    const { at, ...rest } = event;
+    this.#push(
+      { kind: "process", graph: serialOf(graph), node: String(node), ...rest },
+      at,
+    );
   }
 
   startRun<S, N extends TSchema, T, EH>(

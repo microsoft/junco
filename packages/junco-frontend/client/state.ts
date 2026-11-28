@@ -19,6 +19,26 @@ export type ToolCall = {
   result?: unknown;
   isError?: boolean;
 };
+export type ProcessInfo = {
+  key: string;
+  graph: number;
+  node: string;
+  process: string;
+  startedAt: string;
+  label: string;
+  command: string;
+  args: readonly string[];
+  cwd: string;
+  seed: string;
+  stagedDir?: string;
+  stdout: string;
+  stderr: string;
+  endedAt?: string;
+  outcome?: "exit" | "cancelled" | "timeout" | "error";
+  exitCode?: number | null;
+  error?: string;
+};
+export const PROCESS_TAIL = 65_536;
 /** A task-shaped message payload: junco-agent's `Task`, whose provenance fields are all required. */
 export type TaskPayload = {
   kind: string;
@@ -43,11 +63,18 @@ export type Card = {
 export type State = {
   graphs: Record<number, GraphInfo>;
   tools: ToolCall[];
+  processes: Record<string, ProcessInfo>;
   cards: Record<string, Card>;
   log: FrontendEvent[];
 };
 
-export const EMPTY: State = { graphs: {}, tools: [], cards: {}, log: [] };
+export const EMPTY: State = {
+  graphs: {},
+  tools: [],
+  processes: {},
+  cards: {},
+  log: [],
+};
 
 /** Follow the most recently started top-level run, even when it reuses a graph. */
 export function latestRoot(graphs: State["graphs"]): number | undefined {
@@ -142,7 +169,8 @@ function upsertCard(
 /** Fold one server event into the client state; never mutates `state`. */
 export function reduce(state: State, event: FrontendEvent): State {
   // shortcut: copying the log is quadratic over a session, move to an append-only store when runs reach ~100k events
-  const base = { ...state, log: [...state.log, event] };
+  const base =
+    event.kind === "process" ? state : { ...state, log: [...state.log, event] };
   switch (event.kind) {
     case "graph": {
       const nodes: Record<string, NodeInfo> = {};
@@ -266,6 +294,50 @@ export function reduce(state: State, event: FrontendEvent): State {
           i === index ? { ...call, ...ended } : call,
         ),
       };
+    }
+    case "process": {
+      const { graph, node, process, at } = event;
+      const key = `${graph}|${node}|${process}`;
+      let info = state.processes[key];
+      if (event.phase === "start" || info === undefined) {
+        const { label, command, args, cwd, seed, stagedDir } =
+          event.phase === "start"
+            ? event
+            : {
+                label: "(unknown command)",
+                command: "",
+                args: [],
+                cwd: "",
+                seed: "",
+                stagedDir: undefined,
+              };
+        info = {
+          key,
+          graph,
+          node,
+          process,
+          startedAt: at,
+          label,
+          command,
+          args,
+          cwd,
+          seed,
+          stagedDir,
+          stdout: "",
+          stderr: "",
+        };
+      }
+      if (event.phase === "output") {
+        const { stream, text } = event;
+        info = {
+          ...info,
+          [stream]: (info[stream] + text).slice(-PROCESS_TAIL),
+        };
+      } else if (event.phase === "end") {
+        const { outcome, exitCode, error } = event;
+        info = { ...info, endedAt: at, outcome, exitCode, error };
+      }
+      return { ...base, processes: { ...state.processes, [key]: info } };
     }
     default:
       return base;

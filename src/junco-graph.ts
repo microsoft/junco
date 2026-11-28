@@ -5,6 +5,7 @@ import {
   type DataflowExecution,
   DataflowGraph,
   type DataflowObservation,
+  type DataflowProcessEvent,
   type DataflowRunOptions,
   type DataflowRunTrace,
   type DataflowTracer,
@@ -162,6 +163,14 @@ const EVALUATE = {
  */
 class RecorderBridge implements DataflowTracer {
   constructor(readonly delegate: DataflowTracer) {}
+
+  process<S, N extends TSchema, T, EH>(
+    graph: DataflowGraph<S, N, T, EH>,
+    node: NodeIdType,
+    event: DataflowProcessEvent,
+  ): void {
+    observe(() => this.delegate.process?.(graph, node, event));
+  }
 
   startRun<S, N extends TSchema, T, EH>(
     graph: DataflowGraph<S, N, T, EH>,

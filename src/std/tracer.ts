@@ -3,6 +3,7 @@
 // Profile recorders are a separate `recorder` dependency, never a tracer.
 
 export {
+  type DataflowProcessEvent,
   type DataflowRunTrace,
   type DataflowStepTrace,
   type DataflowTracer,

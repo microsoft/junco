@@ -32,7 +32,7 @@ export function App() {
             node={selected.node}
           />
         )
-      : card && <TaskPanel card={card} />;
+      : card && <TaskPanel card={card} state={state} />;
   if (selected && !details) setSelected(undefined);
   const selector =
     selected?.kind === "node"

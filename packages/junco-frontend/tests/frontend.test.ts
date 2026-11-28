@@ -149,6 +149,51 @@ test("a run's topology, activations and steps are served in order", async () => 
   }
 });
 
+test("process events retain their node and runner capture times", async () => {
+  const frontend = await JuncoFrontend.listen();
+  try {
+    const graph = newGraph(frontend);
+    const node = NodeId.create("only");
+    const start = {
+      phase: "start",
+      process: "p1",
+      at: "2026-01-01T00:00:00.000Z",
+      label: "demo",
+      command: "sh",
+      args: ["-c", "x"],
+      cwd: "/",
+      seed: "/",
+    } as const;
+    const output = {
+      phase: "output",
+      process: "p1",
+      at: "2026-01-01T00:00:01.000Z",
+      stream: "stderr",
+      text: "x",
+    } as const;
+    graph.addNode({
+      id: node,
+      state: undefined,
+      trigger: TriggerRule.always(),
+      step: async function* (): NodeGenerator<S, number> {
+        frontend.process(graph, node, start);
+        frontend.process(graph, node, output);
+        yield [];
+        return 0;
+      },
+    });
+    await context({ graph, scheduler: parallel() }).run();
+    const log = await eventsOf(frontend);
+    const source = { kind: "process", graph: log[0]!.graph, node: "only" };
+    expect(log.filter((event) => event.kind === "process")).toEqual([
+      expect.objectContaining({ ...source, ...start }),
+      expect.objectContaining({ ...source, ...output }),
+    ]);
+  } finally {
+    await frontend.close();
+  }
+});
+
 test("the event stream replays the log as SSE frames and ends on close", async () => {
   const frontend = await JuncoFrontend.listen();
   await runHandoff(frontend);

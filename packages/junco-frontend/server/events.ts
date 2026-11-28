@@ -23,6 +23,29 @@ export type FrontendEvent = { seq: number; at: string } & FrontendEventBody;
 /** A {@link FrontendEvent} before the server stamps it. */
 export type FrontendEventBody =
   | { kind: "graph"; graph: number; nodes: GraphNode[]; links: Link[] }
+  | ({
+      kind: "process";
+      graph: number;
+      node: string;
+      process: string;
+    } & (
+      | {
+          phase: "start";
+          label: string;
+          command: string;
+          args: readonly string[];
+          cwd: string;
+          seed: string;
+          stagedDir?: string;
+        }
+      | { phase: "output"; stream: "stdout" | "stderr"; text: string }
+      | {
+          phase: "end";
+          outcome: "exit" | "cancelled" | "timeout" | "error";
+          exitCode: number | null;
+          error?: string;
+        }
+    ))
   | { kind: "run"; graph: number; run: number; phase: "start" }
   | {
       kind: "run";

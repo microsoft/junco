@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, rm, stat, symlink } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import test from "node:test";
 import { runWithUsageBudgets } from "dataflow-engine";
 import {
@@ -8,6 +8,7 @@ import {
   isMarshPolicyDenied,
   LockPolicy,
   Policy,
+  runProcess,
   ShellMuxLease,
   ShellMuxOperations,
   ToolCollection,
@@ -590,6 +591,138 @@ test("a lazy owner closed during its open never admits or reopens", {
       () => owner.close(),
       () => rm(root, { recursive: true, force: true }),
     );
+  }
+});
+
+test("runProcess traces literal argv, streams, and exit status", async () => {
+  const instance = await fixture();
+  const { seed, mux } = instance;
+  const args = ["-c", "printf a; printf 'b c' >&2; exit 3"];
+  const request = {
+    command: "/bin/sh",
+    args,
+    cwd: seed,
+    principal: "t",
+    env: { PATH: process.env.PATH },
+    label: "demo",
+  };
+  try {
+    const events = [];
+    const result = await runProcess(mux, request, (event) =>
+      events.push(event),
+    );
+    const [start, ...rest] = events;
+    const end = rest.pop();
+    assert.deepEqual(result, {
+      exitCode: 3,
+      outcome: "exit",
+      stagedDir: start.stagedDir,
+    });
+    assert.equal(typeof start.stagedDir, "string");
+    assert.deepEqual(start, {
+      phase: "start",
+      process: start.process,
+      at: start.at,
+      command: request.command,
+      args,
+      label: "demo",
+      cwd: seed,
+      seed: mux.seed,
+      stagedDir: result.stagedDir,
+    });
+    for (const [stream, text] of [
+      ["stdout", "a"],
+      ["stderr", "b c"],
+    ])
+      assert.equal(
+        rest
+          .filter((e) => e.phase === "output" && e.stream === stream)
+          .map((e) => e.text)
+          .join(""),
+        text,
+      );
+    assert.deepEqual(end, {
+      phase: "end",
+      process: start.process,
+      at: end.at,
+      outcome: "exit",
+      exitCode: 3,
+    });
+    let last = -Infinity;
+    for (const event of events) {
+      assert.equal(event.process, start.process);
+      assert.ok(Date.parse(event.at) >= last);
+      last = Date.parse(event.at);
+    }
+
+    events.length = 0;
+    const reason = new Error("already stopped");
+    await assert.rejects(
+      runProcess(mux, { ...request, signal: AbortSignal.abort(reason) }, (e) =>
+        events.push(e),
+      ),
+      (e) => e === reason,
+    );
+    await assert.rejects(
+      runProcess(mux, { ...request, args: ["bad\0arg"] }, (e) =>
+        events.push(e),
+      ),
+      /must not contain NUL/,
+    );
+    assert.deepEqual(events, []);
+    assert.equal(
+      (
+        await runProcess(mux, request, () => {
+          throw Error("observer failure");
+        })
+      ).exitCode,
+      3,
+    );
+  } finally {
+    await closeFixture(instance);
+  }
+});
+
+test("start splits streams on request and reports the opened shell", async () => {
+  const instance = await fixture();
+  const { seed, mux } = instance;
+  const options = {
+    command: "printf out; printf err >&2",
+    cwd: seed,
+    principal: "t",
+    env: { PATH: process.env.PATH },
+  };
+  try {
+    const stdout = collector(),
+      stderr = collector(),
+      started = [];
+    await mux
+      .start(options, stdout.onData, undefined, stderr.onData, (err, data) => {
+        assert.ifError(err);
+        started.push(data);
+      })
+      .wait();
+    assert.equal(stdout.output, "out");
+    assert.equal(stderr.output, "err");
+    assert.equal(started.length, 1);
+    const { stagedDir } = started[0];
+    assert.equal(started[0].seed, mux.seed);
+    assert.ok(basename(stagedDir));
+    assert.equal(
+      stagedDir,
+      join(
+        dirname(mux.seed),
+        ".marsh",
+        basename(mux.seed),
+        "snap",
+        basename(stagedDir),
+      ),
+    );
+    const merged = collector();
+    await mux.start(options, merged.onData).wait();
+    assert.equal(merged.output, "outerr");
+  } finally {
+    await closeFixture(instance);
   }
 });
 

@@ -6,6 +6,7 @@ export type {
 } from "./dataflow-graph.js";
 export { DataflowGraph } from "./dataflow-graph.js";
 export type {
+  DataflowProcessEvent,
   DataflowRunTrace,
   DataflowStepTrace,
   DataflowTracer,

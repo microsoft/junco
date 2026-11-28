@@ -1,7 +1,8 @@
-import type { Card } from "../state.ts";
+import type { Card, State } from "../state.ts";
+import { ProcessList } from "./ProcessList.tsx";
 
 /** One task card: its spec, description, dependencies and provenance, oldest holder first. */
-export function TaskPanel({ card }: { card: Card }) {
+export function TaskPanel({ card, state }: { card: Card; state: State }) {
   const { task } = card;
   return (
     <>
@@ -38,6 +39,7 @@ export function TaskPanel({ card }: { card: Card }) {
           ))}
         </tbody>
       </table>
+      <ProcessList state={state} graph={card.graph} node={card.node} />
     </>
   );
 }
