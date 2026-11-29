@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rmux_ipc::{wait_for_peer_close, LocalListener, LocalStream, PeerIdentity};
+#[cfg(not(unix))]
+use rmux_ipc::wait_for_peer_close;
+use rmux_ipc::{LocalListener, LocalStream, PeerIdentity};
 use rmux_proto::{
     encode_frame, ErrorResponse, FrameDecoder, Request, Response, WaitForMode,
     CAPABILITY_SDK_SESSION_LEASE_BY_ID_V2, CAPABILITY_SDK_WAITS_ARMED,
@@ -33,6 +35,11 @@ use crate::socket_cleanup::SocketCleanup;
 
 mod legacy_shutdown;
 mod lifecycle_shutdown;
+#[cfg(unix)]
+mod peer_close;
+
+#[cfg(unix)]
+use peer_close::wait_for_peer_close;
 
 use legacy_shutdown::{
     encode_legacy_kill_server_response, inspect_legacy_kill_server_frame, LegacyKillServerFrame,

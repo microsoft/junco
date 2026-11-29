@@ -453,6 +453,8 @@ cargo test -p brush-core --test external_command_spawner_tests
 cargo test -p brush-interactive --lib --features basic
 cargo test -p marsh-core --lib
 cargo test -p rmux-server --lib pane_repl::
+cargo test -p rmux-server --lib listener::peer_close
+cargo test -p rmux-server --features testing --test request_end_to_end
 cargo test -p marsh --test sandbox_policy --test shell --test shellmux --test builtins --test rmux --test rmux_cli
 env -u RMUX -u TMUX cargo run -p marsh --example rmux_smoke
 ```
