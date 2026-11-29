@@ -23,8 +23,8 @@ import {
   type SnapshotRefresher,
   VerdictRecorder,
 } from "../examples/yak-shaver/yak-shaver.ts";
-import { type agent, Deterministic, graph, tracer } from "../src/index.ts";
-import { flushMacrotasks, waitingTool } from "./support.ts";
+import { type agent, Deterministic, graph, type tracer } from "../src/index.ts";
+import { flushMacrotasks, QUIET_RUN, waitingTool } from "./support.ts";
 import {
   allPass,
   barrier,
@@ -37,7 +37,7 @@ import {
   wiring,
 } from "./yak-shaver.fixture.ts";
 
-const quiet = () => new tracer.DummyTracer();
+const quiet = (): readonly tracer.DataflowTracer[] => [];
 const ids = (candidates: readonly Candidate[]) =>
   candidates.map((candidate) => candidate.definition.id);
 const find = (snapshot: GraftSnapshot, id: string): Candidate => {
@@ -653,7 +653,7 @@ async function keysBatch(scripts: readonly LaneScript[]) {
   const outcomes = await runScriptedBatch({
     snapshot: keysSnapshot,
     lanes,
-    observer: quiet(),
+    observers: quiet(),
     apply: recorder.apply,
   });
   return { outcomes, applied: recorder.applied, lanes };
@@ -1145,7 +1145,7 @@ describe("candidate batch graph", () => {
     const running = runScriptedBatch({
       snapshot: laneSnapshot,
       lanes,
-      observer: quiet(),
+      observers: quiet(),
       apply: recorder.apply,
     });
     const early = running.then(() =>
@@ -1283,7 +1283,6 @@ describe("candidate batch graph", () => {
         handles: delayed.log.handles.length,
       });
     });
-    const inner = quiet();
     let finalizerState: unknown;
     let lastProposer: unknown;
     let finalized: unknown;
@@ -1292,22 +1291,20 @@ describe("candidate batch graph", () => {
     const startedJudges = new Set<string>();
     const observer: tracer.DataflowTracer = {
       startRun: (workflow) => {
-        const run = inner.startRun(workflow);
         if (
           workflow.getNode(graph.NodeId.create("FinalizeBatch")) === undefined
         )
-          return run;
+          return QUIET_RUN;
         finalizerState ??= workflow.getNode(
           graph.NodeId.create("FinalizeBatch"),
         )?.state;
         return {
-          ...run,
+          ...QUIET_RUN,
           startNode: (id, phase, inputs) => {
             if (String(id).startsWith("Judge:")) startedJudges.add(String(id));
-            return run.startNode(id, phase, inputs);
+            return QUIET_RUN.startNode(id, phase, inputs);
           },
           end: (results) => {
-            const pending = run.end(results);
             lastProposer = results.get(graph.NodeId.create("Proposer:4"));
             finalized = results.get(graph.NodeId.create("FinalizeBatch"));
             sink = results.get(graph.NodeId.create("$sink"));
@@ -1323,7 +1320,6 @@ describe("candidate batch graph", () => {
               ].some((id) => !results.has(graph.NodeId.create(id)))
             )
               earlySink = true;
-            return pending;
           },
         };
       },
@@ -1331,7 +1327,7 @@ describe("candidate batch graph", () => {
     const outcomes = await runScriptedBatch({
       snapshot: laneSnapshot,
       lanes,
-      observer,
+      observers: [observer],
       apply: recorder.apply,
     });
     assert.equal(
@@ -1382,7 +1378,7 @@ describe("candidate batch graph", () => {
         {
           snapshot: laneSnapshot,
           lanes,
-          observer: quiet(),
+          observers: quiet(),
           apply: recorder.apply,
         },
         AbortSignal.abort(failure),
@@ -1412,7 +1408,7 @@ describe("candidate batch graph", () => {
       runScriptedBatch({
         snapshot: laneSnapshot,
         lanes,
-        observer: quiet(),
+        observers: quiet(),
         apply: recorder.apply,
       }),
       (error: unknown) =>
@@ -1462,7 +1458,7 @@ describe("candidate batch graph", () => {
         runScriptedBatch({
           snapshot: laneSnapshot,
           lanes: [scripted],
-          observer: quiet(),
+          observers: quiet(),
           apply: recorder.apply,
         }),
         (error: unknown) =>
@@ -1483,15 +1479,13 @@ describe("candidate batch graph", () => {
       proposal: dupProposal(1),
     });
     const controller = new AbortController();
-    const inner = new tracer.DummyTracer();
     // Cancel when the review settles, before the next scheduler decision can apply it.
     const observer: tracer.DataflowTracer = {
-      startRun: (graph) => {
-        const run = inner.startRun(graph);
+      startRun: () => {
         return {
-          ...run,
+          ...QUIET_RUN,
           startNode: (id, phase, inputs) => {
-            const node = run.startNode(id, phase, inputs);
+            const node = QUIET_RUN.startNode(id, phase, inputs);
             return {
               ...node,
               end: (step) => {
@@ -1513,7 +1507,7 @@ describe("candidate batch graph", () => {
         {
           snapshot: laneSnapshot,
           lanes: [scripted],
-          observer,
+          observers: [observer],
           apply: recorder.apply,
         },
         controller.signal,
@@ -1549,7 +1543,7 @@ describe("candidate batch graph", () => {
             {
               snapshot,
               lanes,
-              observer: quiet(),
+              observers: quiet(),
               apply: recorder.apply,
             },
             signal,
@@ -1597,7 +1591,7 @@ describe("candidate batch graph", () => {
       const [outcome] = await runScriptedBatch({
         snapshot: laneSnapshot,
         lanes: [scripted],
-        observer: quiet(),
+        observers: quiet(),
         apply: recorder.apply,
         ...("policy" in recovery ? { taskFailurePolicy: recovery.policy } : {}),
       });
@@ -1680,7 +1674,7 @@ describe("admission cancellation", () => {
           {
             snapshot,
             lanes,
-            observer: quiet(),
+            observers: quiet(),
             apply: recorder.apply,
           },
           signal,

@@ -236,7 +236,7 @@ async function pair(
     req,
     {
       ladder,
-      tracer: new tracer.DummyTracer(),
+      tracers: [],
       recorder,
       signal,
       collection,
@@ -1007,7 +1007,7 @@ test("same-named agents in nested teams emit under separate qualified paths", as
     {
       ladder,
       collection,
-      tracer: new tracer.DummyTracer(),
+      tracers: [],
       signal: new AbortController().signal,
       emit: ({ agent_id, node_id }) => {
         owners.add(`${agent_id}:${node_id}`);

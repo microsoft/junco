@@ -47,11 +47,11 @@ test("cookbook: bigquery tornadoes count per month", async () => {
   const resultsEdge = Edge.message<Msg, string>("results", MsgSchema);
 
   const results: Result[] = [];
-  const tracer = ExampleTracer.create("cookbook/bigquery-tornadoes");
+  const tracers = ExampleTracer.create("cookbook/bigquery-tornadoes");
   const graph = new DataflowGraph<void, Msg, string, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    tracers,
   );
 
   const inputRows: Row[] = [

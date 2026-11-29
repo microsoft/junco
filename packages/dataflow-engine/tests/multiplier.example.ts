@@ -5,9 +5,9 @@ import { runMultiplier } from "../examples/multiplier.ts";
 import { ExampleTracer } from "../examples/tracing.ts";
 
 test("cookbook: end-to-end three stage multiplier graph", async () => {
-  const tracer = ExampleTracer.create("cookbook/multiplier");
+  const tracers = ExampleTracer.create("cookbook/multiplier");
   const { results, completed, graph, sourceId, multiplierId, sinkId } =
-    await runMultiplier(tracer);
+    await runMultiplier(tracers);
   assert.deepEqual(results, [2, 4, 6]);
   assert.equal(completed.get(sourceId), "source done");
   // Multiplier & sink never return: `graph.result(id)` stays `O.none`.

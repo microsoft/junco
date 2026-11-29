@@ -1,13 +1,13 @@
 import { describe, test } from "bun:test";
 import assert from "node:assert/strict";
-import { DummyTracer } from "dataflow-engine";
+import type { DataflowTracer } from "dataflow-engine";
 import * as E from "fp-ts/lib/Either.js";
 import * as O from "fp-ts/lib/Option.js";
 import { LockPolicy } from "junco-tools";
 import { Type } from "typebox";
 import { graph, trigger } from "../src/index.ts";
 
-const quiet = new DummyTracer();
+const quiet: readonly DataflowTracer[] = [];
 const NumberSchema = Type.Number();
 const StringSchema = Type.String();
 type N = typeof NumberSchema;

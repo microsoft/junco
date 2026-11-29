@@ -30,7 +30,7 @@ import {
   schedules,
   syntax,
   tools,
-  tracer,
+  type tracer,
 } from "../src/index.ts";
 import { userTexts } from "./deterministic-support.ts";
 import { copyTreeNative, fauxRuntime, waitingTool } from "./support.ts";
@@ -74,7 +74,7 @@ type Scripts = Record<VerusRole, readonly FauxResponseStep[]>;
 async function runScript(
   scripts: Scripts,
   tool: AgentTool,
-  observer: tracer.DataflowTracer,
+  tracers: readonly tracer.DataflowTracer[],
   signal?: AbortSignal,
   maxTokens?: number,
 ) {
@@ -118,7 +118,7 @@ async function runScript(
   await runVerusLoop(workspace, {
     tools: collections,
     ladder,
-    tracer: observer,
+    tracers,
     signal,
   });
 }
@@ -163,15 +163,13 @@ function scriptedVerification(exitCodes: readonly number[]) {
 }
 
 /** Observe actual settled graph nodes, not model statements that a role completed. */
-class RoleTracer extends tracer.DummyTracer {
+class RoleTracer implements tracer.DataflowTracer {
   readonly completed: string[] = [];
   readonly members = new Map<string, Set<unknown>>();
 
-  constructor(private readonly onComplete: (role: string) => void = () => {}) {
-    super();
-  }
+  constructor(private readonly onComplete: (role: string) => void = () => {}) {}
 
-  override startRun<S, N extends TSchema, T, EH>(
+  startRun<S, N extends TSchema, T, EH>(
     graph: DataflowGraph<S, N, T, EH>,
   ): DataflowRunTrace<N, T> {
     return {
@@ -271,7 +269,7 @@ describe("Verus loop", () => {
         }),
       };
       await assert.rejects(
-        runScript(scripts, verification.tool, observer, controller.signal),
+        runScript(scripts, verification.tool, [observer], controller.signal),
         (error: unknown) => rootCause(error) === reason,
       );
       const expected = [
@@ -346,7 +344,7 @@ describe("Verus loop", () => {
             ],
           },
           verification.tool,
-          observer,
+          [observer],
         ),
         (error: unknown) =>
           rootCause(error) instanceof Error &&
@@ -420,7 +418,7 @@ describe("Verus loop", () => {
             ],
           },
           verification.tool,
-          observer,
+          [observer],
           controller.signal,
         ),
         (error: unknown) => rootCause(error) === reason,
@@ -459,7 +457,7 @@ describe("Verus loop", () => {
             ],
           },
           verification.tool,
-          observer,
+          [observer],
         ),
         (error: unknown) => {
           assert.ok(error instanceof DataflowNodeError);
@@ -529,7 +527,7 @@ describe("Verus loop", () => {
                 ],
               },
               verification.tool,
-              new RoleTracer(),
+              [new RoleTracer()],
               undefined,
               invalid.message.stopReason === "length" ? 1 : undefined,
             ),
@@ -614,7 +612,7 @@ describe("Verus loop", () => {
             Cleanup: [],
           },
           tool,
-          new RoleTracer(),
+          [new RoleTracer()],
         ),
         (error: unknown) =>
           rootCause(error) instanceof Error &&
@@ -677,7 +675,7 @@ describe("Verus loop", () => {
           ],
         },
         verify,
-        observer,
+        [observer],
         controller.signal,
       ).then(
         () => undefined,

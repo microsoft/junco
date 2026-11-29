@@ -6,7 +6,6 @@ import {
   fauxAssistantMessage,
 } from "@earendil-works/pi-ai";
 import {
-  DummyTracer,
   type NodeIdType,
   TriggerRule,
   UNBOUNDED,
@@ -169,7 +168,7 @@ test("schedules.stuck flags a node held by its loop guard until it resumes", asy
     ports.sink,
     Width.create(1),
     UNBOUNDED,
-    new DummyTracer(),
+    [],
     LockPolicy,
   );
   const snapshots: schedules.Snapshot<

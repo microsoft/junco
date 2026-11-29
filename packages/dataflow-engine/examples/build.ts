@@ -33,7 +33,7 @@ export async function buildExamples(noTracing = false): Promise<{
     new Glob("tests/*.example.ts").scanSync({ cwd: engineDir }),
     (path) => join(engineDir, path),
   ).sort();
-  const outdir = join(examplesDir, "dist", noTracing ? "dummy" : "opik");
+  const outdir = join(examplesDir, "dist", noTracing ? "none" : "opik");
   const outputOf = (source: string) =>
     join(outdir, relative(engineDir, source).replace(/\.ts$/, ".js"));
 

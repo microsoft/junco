@@ -2,7 +2,7 @@ import type { AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, StopReason } from "@earendil-works/pi-ai";
 import {
   DataflowDefinitionError,
-  DummyTracer,
+  type DataflowTracer,
   Edge,
   Message,
   NodeId,
@@ -51,7 +51,7 @@ export type Strategy = "round-robin" | "parallel";
 export const STRATEGIES: readonly Strategy[] = ["round-robin", "parallel"];
 
 /** These helpers' graphs stay untraced, keeping deterministic output quiet. */
-const quiet = new DummyTracer();
+const quiet: readonly DataflowTracer[] = [];
 
 /** Stateless policy functions; cursor state comes from each context's history. */
 export function policy<C>(

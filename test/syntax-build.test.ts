@@ -29,7 +29,7 @@ import {
   schedules,
   type Task,
   tools,
-  tracer,
+  type tracer,
   workflows,
 } from "junco";
 import { type TSchema, Type } from "typebox";
@@ -53,6 +53,7 @@ import {
   fauxRuntime,
   NATIVE_TOOL_BLOCK,
   offlineLadder,
+  QUIET_RUN,
 } from "./support.ts";
 import {
   Collect,
@@ -204,7 +205,7 @@ const document = () =>
     },
   });
 const options = ({ args, parameters }: Overrides = {}) => ({
-  args: { cwd: process.cwd(), tracer: new tracer.DummyTracer(), ...args },
+  args: { cwd: process.cwd(), tracers: [], ...args },
   parameters: { scheduler: () => schedules.parallel(), ...parameters },
 });
 const fauxLadder = schedules.uniformLadder({ model: "faux/faux-1" });
@@ -2390,7 +2391,7 @@ for (const transport of ["value", "return"] as const)
     }
   });
 
-test("a recorder forwards a code node's process events to the caller's tracer", async () => {
+test("a caller's tracer receives code node process events alongside a recorder", async () => {
   const seen: unknown[] = [];
   const event: tracer.DataflowProcessEvent = {
     phase: "start",
@@ -2405,7 +2406,8 @@ test("a recorder forwards a code node's process events to the caller's tracer", 
   const Work: DeterministicNode = (c) =>
     new Deterministic<TSchema, unknown>(async function* () {
       yield [];
-      c.graph.tracer.process?.(c.graph, graph.NodeId.create(c.node), event);
+      for (const t of c.graph.tracers)
+        t.process?.(c.graph, graph.NodeId.create(c.node), event);
       return assistant("done");
     }, c.policy);
   const execution = await build(
@@ -2414,12 +2416,14 @@ test("a recorder forwards a code node's process events to the caller's tracer", 
       args: {
         recorder: probeRecorder().recorder,
         code: { Work },
-        tracer: {
-          startRun: (g) => new tracer.DummyTracer().startRun(g),
-          process: (g, node, event) => {
-            seen.push([g, node, event]);
+        tracers: [
+          {
+            startRun: () => QUIET_RUN,
+            process: (g, node, event) => {
+              seen.push([g, node, event]);
+            },
           },
-        },
+        ],
       },
     }),
   );
@@ -2436,8 +2440,8 @@ test("explicit widths serialize real activations and nested work uses the shared
   let running = 0,
     peak = 0,
     activations = 0;
-  class Observer extends tracer.DummyTracer {
-    override startRun<S, N extends TSchema, T, EH>(
+  class Observer implements tracer.DataflowTracer {
+    startRun<S, N extends TSchema, T, EH>(
       g: graph.DataflowGraph<S, N, T, EH>,
     ): tracer.DataflowRunTrace<N, T> {
       seen.add(g);
@@ -2473,7 +2477,7 @@ test("explicit widths serialize real activations and nested work uses the shared
     await offline(
       { "Inner/Worker": script("Worker"), Final: script("Final") },
       {
-        args: { tracer: observer },
+        args: { tracers: [observer] },
       },
     ),
   );
@@ -2891,12 +2895,13 @@ test("nested agents request only their mapped tools, run them under their own pa
     )
       toolReceipts.push([path, event.tool]);
   });
-  const trace = Object.assign(new tracer.DummyTracer(), {
+  const trace = {
+    startRun: () => QUIET_RUN,
     observeAgent(node: { state: object }) {
       traced.push(node.state);
       return () => {};
     },
-  });
+  };
   const branch = (name: string) => ({
     kind: "graph",
     graph: {
@@ -3043,7 +3048,7 @@ test("nested agents request only their mapped tools, run them under their own pa
     );
     try {
       const { args, parameters } = options({
-        args: { cwd: root, tools: borrowed, recorder, tracer: trace },
+        args: { cwd: root, tools: borrowed, recorder, tracers: [trace] },
         parameters: { ladder },
       });
       await assert.rejects(
@@ -4239,7 +4244,6 @@ test("memory: YAML host NodeIds isolate Worker from worker through real agent ca
   const memory = new tools.JuncoMemory({ directory });
   const seed = join(directory, "seed");
   let collection: tools.ToolCollection | undefined;
-  const trace = new tracer.DummyTracer();
   const names = ["Worker", "worker"] as const;
   const saved = new Map<string, { id: string; text: string }>();
   const completed = new Set<string>();
@@ -4348,7 +4352,7 @@ test("memory: YAML host NodeIds isolate Worker from worker through real agent ca
           ],
         },
       }),
-      options({ args: { tracer: trace, collection }, parameters: { ladder } }),
+      options({ args: { tracers: [], collection }, parameters: { ladder } }),
     );
     await execution.run();
     assert.deepEqual([...completed].sort(), [...names].sort());

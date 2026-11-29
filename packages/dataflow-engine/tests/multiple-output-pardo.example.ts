@@ -62,11 +62,11 @@ test("cookbook: multiple output pardo split lines to words", async () => {
   const totalChars: number[] = [];
   const splitterFirings: number[] = [];
 
-  const tracer = ExampleTracer.create("cookbook/multiple-output-pardo");
+  const tracers = ExampleTracer.create("cookbook/multiple-output-pardo");
   const graph = new DataflowGraph<void, Msg, string, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    tracers,
   );
 
   const sourceId = graph.addNode(

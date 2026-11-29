@@ -179,7 +179,7 @@ export function rethrowControllerFailure(graph: object, parent?: object): void {
 }
 
 /**
- * What one node registration in a {@link JuncoGraph} binds: its graph's tracer, signal and routes,
+ * What one node registration in a {@link JuncoGraph} binds: its graph's tracers, signal and routes,
  * plus the send tool schema read live from the node's actual outbound message links.
  */
 export type NodeRegistration<N extends TSchema = TSchema> = Pick<
@@ -188,7 +188,7 @@ export type NodeRegistration<N extends TSchema = TSchema> = Pick<
 > & {
   /** Emits `message` as is; an agent node's `send` has already attached its task provenance. */
   send(message: Message<N>): void;
-  readonly tracer: DataflowTracer;
+  readonly tracers: readonly DataflowTracer[];
   /** This node's view under the owning graph's current recorder placement. */
   readonly recorder:
     | ProfileRecorder<
@@ -201,7 +201,7 @@ export type NodeRegistration<N extends TSchema = TSchema> = Pick<
 
 /**
  * Each node record's registration, keyed by that registration's own Node record: a reused spec or
- * body registered in several graphs keeps each graph's tracer and routes.
+ * body registered in several graphs keeps each graph's tracers and routes.
  */
 export const registeredNodeContexts = new WeakMap<object, NodeRegistration>();
 

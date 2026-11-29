@@ -20,10 +20,10 @@ export async function benchmarkTelemetry(
   projectName: string,
   name: string,
   dashboard = "junco-telemetry",
-): Promise<{ recorder: tracer.GrafanaRecorder; tracer: tracer.DataflowTracer }> {
+): Promise<{ recorder: tracer.GrafanaRecorder; tracers: readonly tracer.DataflowTracer[] }> {
   const url = grafanaUrl();
   const trace = new OpikTracer(new Opik({ apiUrl: process.env.OPIK_URL_OVERRIDE ?? "http://localhost:5173/api", projectName: process.env.OPIK_PROJECT_NAME ?? projectName }), name);
   const recorder = await tracer.GrafanaRecorder.create({ url, dashboard });
   console.error(`grafana: ${recorder.dashboardUrl}`);
-  return { recorder, tracer: trace };
+  return { recorder, tracers: [trace] };
 }

@@ -97,11 +97,11 @@ test("cookbook: mergecontacts co-group-by-key 3-way", async () => {
   const tsvRows: Grouped[] = [];
   const stats: Count[] = [];
 
-  const tracer = ExampleTracer.create("cookbook/mergecontacts");
+  const tracers = ExampleTracer.create("cookbook/mergecontacts");
   const graph = new DataflowGraph<void, Msg, string, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    tracers,
   );
 
   const makeKVSource = (

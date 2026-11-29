@@ -608,13 +608,12 @@ const document = syntax.parse(yamlText, { params: PARAMS, sourceName: "workflow.
 const graphHash = profile.validate(document);
 ${p.beforeBuild ?? ""}
 const recorder = profile.createRecorder("usage");
-const observer = new tracer.DummyTracer();
 let resourceEvents = 0;
 const failures: unknown[] = [];
 let execution: Awaited<ReturnType<typeof JuncoGraph.fromYaml>> | undefined;
 try {
   execution = await JuncoGraph.fromYaml(profile.withProbes(document), {
-    args: { cwd: import.meta.dir, tracer: observer, code: CODE, ...(recorder === undefined ? {} : { recorder }) },
+    args: { cwd: import.meta.dir, tracers: [], code: CODE, ...(recorder === undefined ? {} : { recorder }) },
     parameters: {
       scheduler: (label, graphPath) => profile.scheduler(label, graphPath),
       ${p.parameters ?? ""}

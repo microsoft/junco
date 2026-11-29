@@ -151,8 +151,8 @@ export type JuncoArgs<C = unknown> = ParseOptions & {
   readonly collection?: tools.ToolCollection;
   /** Code-node definitions by node id, exported by the same-named workflow module. */
   readonly code?: Readonly<Record<string, DeterministicNode<C>>>;
-  readonly tracer?: tracer.DataflowTracer;
-  /** Recorder view for the root graph and builder-created collection; independent of `tracer`. */
+  readonly tracers?: readonly tracer.DataflowTracer[];
+  /** Recorder view for the root graph and builder-created collection; independent of `tracers`. */
   readonly recorder?: tools.ProfileRecorder<
     "memory" | "tokens" | "cost" | "edits" | "operations" | "probe"
   >;
@@ -548,7 +548,7 @@ async function buildGraph<C>(
   c: Construction<C>,
   spec: GraphSpec,
   label: string,
-  observer: tracer.DataflowTracer | undefined,
+  observers: readonly tracer.DataflowTracer[],
   parentOutputs: readonly Edge[],
   path: string,
   recorder: JuncoArgs["recorder"],
@@ -570,7 +570,7 @@ async function buildGraph<C>(
     spec.threads === undefined || spec.threads === "unbounded"
       ? graph.UNBOUNDED
       : (spec.threads as graph.WidthType),
-    observer,
+    observers,
     c.policy,
     c.collection,
     recorder,
@@ -603,7 +603,7 @@ async function buildGraph<C>(
         c,
         node.graph,
         node.graph.name ?? id,
-        g.tracer,
+        observers,
         outbound,
         key,
         g.recorder?.add_context(id),
@@ -972,7 +972,7 @@ async function construct<C>(
       c,
       doc.graph,
       doc.graph.name ?? "graph",
-      args.tracer,
+      args.tracers ?? [],
       [],
       "",
       args.recorder,

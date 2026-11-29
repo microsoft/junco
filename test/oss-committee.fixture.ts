@@ -9,7 +9,7 @@ import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai";
-import { DummyTracer, NodeId, type NodeIdType } from "dataflow-engine";
+import { type DataflowTracer, NodeId, type NodeIdType } from "dataflow-engine";
 import { agent, schedules } from "junco";
 import { MARSH_POLICY_DENIED, ToolCollection } from "junco-tools";
 import { Type } from "typebox";
@@ -464,7 +464,7 @@ export async function scriptedCommittee(
     cwd,
     tools: collections,
     ladder,
-    tracer: new DummyTracer(),
+    tracers: [],
   };
   const resources = setup.move();
   return {
@@ -483,13 +483,10 @@ export async function scriptedCommittee(
         throw new Error("Missing built Librarian");
       return { ...round, librarian };
     },
-    run: (observer = options.tracer, signal?: AbortSignal) =>
-      convene(
-        request,
-        { ...options, tracer: observer, signal },
-        search,
-        review,
-      ),
+    run: (
+      tracers: readonly DataflowTracer[] = options.tracers,
+      signal?: AbortSignal,
+    ) => convene(request, { ...options, tracers, signal }, search, review),
     [Symbol.asyncDispose]: () => resources.disposeAsync(),
   };
 }

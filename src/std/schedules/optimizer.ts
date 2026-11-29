@@ -23,7 +23,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {
-  DummyTracer,
   type Edge,
   EdgeId,
   FinalMessages,
@@ -2045,7 +2044,7 @@ class OptimizerCampaign implements SessionServices {
         args: {
           sourceName: "optimizer.yml",
           cwd: request.sessionDir,
-          tracer: new DummyTracer(),
+          tracers: [],
           recorder,
           tools: new Map([[NodeId.create("Editor"), editor]]),
           code: {

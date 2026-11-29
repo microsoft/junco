@@ -24,9 +24,14 @@ import {
   runCandidateBatch,
   type SearchReport,
 } from "../examples/yak-shaver/yak-shaver.ts";
-import { agent, graph, tools, tracer } from "../src/index.ts";
+import { agent, graph, tools } from "../src/index.ts";
 import { userTexts } from "./deterministic-support.ts";
-import { copyTreeNative, offlineLadder, toolTurn } from "./support.ts";
+import {
+  copyTreeNative,
+  offlineLadder,
+  QUIET_RUN,
+  toolTurn,
+} from "./support.ts";
 
 /** One graph node; omitted fields follow Graft's shape for an unexported AST class on line 1. */
 export type NodeInput = {
@@ -513,7 +518,7 @@ export async function runScriptedBatch(
   > & { lanes: readonly ScriptedLane[] },
   signal?: AbortSignal,
 ) {
-  const { lanes, observer = new tracer.DummyTracer() } = options;
+  const { lanes, observers = [] } = options;
   const byRank = new Map(
     lanes.map((script) => [script.lane.work.rank, script]),
   );
@@ -549,23 +554,26 @@ export async function runScriptedBatch(
       collection,
       ladder,
       lanes: lanes.map(({ lane }) => lane),
-      observer: {
-        startRun(workflow) {
-          if (workflow.getNode(graph.NodeId.create("FinalizeBatch"))) {
-            for (const { members, lane } of lanes)
-              if (!members.length) {
-                for (const role of ["Proposer", "Judge"]) {
-                  const member = workflow.getNode(
-                    graph.NodeId.create(`${role}:${lane.work.rank}`),
-                  )?.state;
-                  assert.ok(member instanceof agent.JuncoAgent);
-                  members.push(member);
+      observers: [
+        {
+          startRun(workflow) {
+            if (workflow.getNode(graph.NodeId.create("FinalizeBatch"))) {
+              for (const { members, lane } of lanes)
+                if (!members.length) {
+                  for (const role of ["Proposer", "Judge"]) {
+                    const member = workflow.getNode(
+                      graph.NodeId.create(`${role}:${lane.work.rank}`),
+                    )?.state;
+                    assert.ok(member instanceof agent.JuncoAgent);
+                    members.push(member);
+                  }
                 }
-              }
-          }
-          return observer.startRun(workflow);
+            }
+            return QUIET_RUN;
+          },
         },
-      },
+        ...observers,
+      ],
     },
     signal,
   );

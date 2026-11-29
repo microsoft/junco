@@ -66,11 +66,11 @@ test("cookbook: bigshuffle with input and output checksums", async () => {
   const inputSum: number[] = [];
   const outputSum: number[] = [];
 
-  const tracer = ExampleTracer.create("cookbook/bigshuffle");
+  const tracers = ExampleTracer.create("cookbook/bigshuffle");
   const graph = new DataflowGraph<void, Msg, string, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    tracers,
   );
 
   const sourceId = graph.addNode(

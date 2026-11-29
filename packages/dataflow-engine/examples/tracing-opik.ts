@@ -8,7 +8,7 @@ const client = new Opik({
 });
 
 export const ExampleTracer = {
-  create(name: string): DataflowTracer {
-    return new OpikTracer(client, name);
+  create(name: string): readonly DataflowTracer[] {
+    return [new OpikTracer(client, name)];
   },
 };

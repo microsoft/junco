@@ -5,7 +5,6 @@ import {
   type DataflowExecution,
   DataflowGraph,
   type DataflowObservation,
-  type DataflowProcessEvent,
   type DataflowRunOptions,
   type DataflowRunTrace,
   type DataflowTracer,
@@ -62,7 +61,6 @@ import {
   unseenValues,
 } from "./node-policy.js";
 import { buildYaml, type FromYamlOptions } from "./syntax/build.js";
-import { TuiTracer } from "./tui-tracer.js";
 
 type NestedContext<N extends TSchema, T> = SchedulerContext<
   Agentic<N, T>,
@@ -140,16 +138,6 @@ export function checkRecorder(
     throw recorderMismatch();
 }
 
-/** Isolates one observer callback exactly as the engine does. */
-function observe<U>(callback: () => U): U | undefined {
-  try {
-    return callback();
-  } catch (error) {
-    console.warn("[dataflow-engine] DataflowTracer callback failed", error);
-    return undefined;
-  }
-}
-
 const EVALUATE = {
   resource: "operations",
   category: "graph",
@@ -157,28 +145,14 @@ const EVALUATE = {
   operation: "evaluate",
 } as const;
 
-/**
- * A graph's tracer when it has a recorder: forwards every callback to the caller's tracer and,
- * isolated from it, records graph evaluation and node activations at the graph's current view.
- */
-class RecorderBridge implements DataflowTracer {
-  constructor(readonly delegate: DataflowTracer) {}
-
-  process<S, N extends TSchema, T, EH>(
-    graph: DataflowGraph<S, N, T, EH>,
-    node: NodeIdType,
-    event: DataflowProcessEvent,
-  ): void {
-    observe(() => this.delegate.process?.(graph, node, event));
-  }
-
+/** Records graph evaluation and node activations at the graph's current recorder view. */
+class RecorderTracer implements DataflowTracer {
   startRun<S, N extends TSchema, T, EH>(
     graph: DataflowGraph<S, N, T, EH>,
   ): DataflowRunTrace<N, T> {
-    const run = observe(() => this.delegate.startRun(graph));
     const view: ProfileRecorder<"operations"> | undefined =
       graph instanceof JuncoGraph ? graph.recorder : undefined;
-    const finish = observe(() => beginOperation(view, EVALUATE));
+    const finish = beginOperation(view, EVALUATE);
     const runId = randomUUID();
     const outcome = (error: unknown) =>
       (graph instanceof JuncoGraph && graph.signal.aborted) ||
@@ -187,40 +161,28 @@ class RecorderBridge implements DataflowTracer {
         : "error";
     return {
       startNode: (id, phase, inputs) => {
-        const step = observe(() => run?.startNode(id, phase, inputs));
-        const activation = observe(() =>
-          startActivation(graph, view, runId, id, phase, inputs),
+        const activation = startActivation(
+          graph,
+          view,
+          runId,
+          id,
+          phase,
+          inputs,
         );
         return {
-          end: (result) => {
-            const pending = observe(() => step?.end(result));
-            observe(() => activation?.(result));
-            return pending;
-          },
-          fail: (error) => {
-            const pending = observe(() => step?.fail(error));
-            observe(() => activation?.(outcome(error)));
-            return pending;
-          },
+          end: (result) => activation?.(result),
+          fail: (error) => activation?.(outcome(error)),
         };
       },
       end: (results) => {
-        const pending = observe(() => run?.end(results));
-        observe(() => {
-          view?.record({
-            kind: "metrics",
-            ...EVALUATE,
-            gauges: { retained_results_last: results.size },
-          });
-          finish?.("success");
+        view?.record({
+          kind: "metrics",
+          ...EVALUATE,
+          gauges: { retained_results_last: results.size },
         });
-        return pending;
+        finish?.("success");
       },
-      fail: (error) => {
-        const pending = observe(() => run?.fail(error));
-        observe(() => finish?.(outcome(error)));
-        return pending;
-      },
+      fail: (error) => finish?.(outcome(error)),
     };
   }
 }
@@ -321,8 +283,6 @@ export class JuncoGraph<
   /** The creator hold this graph owns, when {@link create} built it. */
   #owned: Hold | undefined;
   #observation: DataflowObservation<Agentic<N, T>, N, T> | undefined;
-  /** The caller's tracer; {@link tracer} is a recorder bridge around it when a recorder is set. */
-  readonly #delegate: DataflowTracer;
   /** This graph's recorder when no drive placement is active. */
   readonly #recorder:
     | ProfileRecorder<
@@ -339,8 +299,6 @@ export class JuncoGraph<
   readonly source: Source<N, T>;
   readonly sink: Sink<N, T>;
 
-  /** The execution observer, shared by native work and agency members. */
-  declare readonly tracer: DataflowTracer;
   readonly policy: ToolCollection["policy"];
 
   constructor(
@@ -348,7 +306,7 @@ export class JuncoGraph<
     sink: Sink<NoInfer<N>, NoInfer<T>>,
     window: Width,
     threads: Width,
-    tracer: DataflowTracer | undefined,
+    tracers: readonly DataflowTracer[],
     policy: ToolCollection["policy"],
     collection?: ToolCollection,
     recorder?: ProfileRecorder<
@@ -367,16 +325,11 @@ export class JuncoGraph<
       throw new TypeError("Graph ports are already owned by a JuncoGraph");
     checkPolicy(policy, collection);
     checkRecorder(recorder, collection?.recorder);
-    const delegate =
-      tracer instanceof RecorderBridge
-        ? tracer.delegate
-        : (tracer ?? TuiTracer.shared());
     super(
       window,
       threads,
-      recorder === undefined ? delegate : new RecorderBridge(delegate),
+      recorder === undefined ? tracers : [...tracers, new RecorderTracer()],
     );
-    this.#delegate = delegate;
     this.#recorder = recorder?.add_context("");
     this.policy = policy;
     this.source = source;
@@ -499,7 +452,7 @@ export class JuncoGraph<
       readonly source: Source<N, T>;
       readonly sink: Sink<N, T>;
       readonly policy: ToolCollection["policy"];
-      readonly tracer?: DataflowTracer;
+      readonly tracers?: readonly DataflowTracer[];
       readonly recorder?: ProfileRecorder<
         "memory" | "tokens" | "cost" | "edits" | "operations" | "probe"
       >;
@@ -516,7 +469,7 @@ export class JuncoGraph<
       options.sink,
       Width.create(1),
       UNBOUNDED,
-      options.tracer,
+      options.tracers ?? [],
       options.policy,
       undefined,
       options.recorder,
@@ -580,7 +533,7 @@ export class JuncoGraph<
     root: AgenticNode<N, T>,
     inputs: readonly Input[],
     child: (input: Input) => AgenticNode<N, T>,
-    tracer: DataflowTracer = TuiTracer.shared(),
+    tracers: readonly DataflowTracer[] = [],
     recorder?: ProfileRecorder<
       "memory" | "tokens" | "cost" | "edits" | "operations" | "probe"
     >,
@@ -597,7 +550,7 @@ export class JuncoGraph<
       sink,
       Width.create(1),
       UNBOUNDED,
-      tracer,
+      tracers,
       JuncoGraph.#nodePolicy(root),
       undefined,
       recorder,
@@ -851,7 +804,7 @@ export class JuncoGraph<
     const id = this.registerNode(complete, repeatOnReturn);
     const graph = this;
     const registration: NodeRegistration<N> = {
-      tracer: this.#delegate,
+      tracers: this.tracers,
       get recorder() {
         return graph.recorder?.add_context(id);
       },

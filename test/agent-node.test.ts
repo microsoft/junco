@@ -21,7 +21,6 @@ import {
 import {
   DataflowDefinitionError,
   DataflowNodeError,
-  DummyTracer,
   Edge,
   EdgeId,
   type EdgeIdType,
@@ -261,7 +260,7 @@ for (const withhold of [false, true]) {
         ports.sink,
         Width.create(1),
         UNBOUNDED,
-        new DummyTracer(),
+        [],
         LockPolicy,
       );
       closers.push(() => graph.close());
@@ -377,7 +376,7 @@ test("YAML firings respect promptless input, a staged override, then the origina
       },
     },
     {
-      args: { cwd: process.cwd(), collection, tracer: new DummyTracer() },
+      args: { cwd: process.cwd(), collection, tracers: [] },
       parameters: { ladder, scheduler: () => schedules.parallel() },
     },
   );
@@ -1882,7 +1881,7 @@ describe("edge schemas reach each agent's messaging tools", () => {
       ports.sink,
       Width.create(1),
       UNBOUNDED,
-      new DummyTracer(),
+      [],
       LockPolicy,
     );
     closers.push(() => graph.close());

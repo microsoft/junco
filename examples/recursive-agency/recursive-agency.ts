@@ -124,12 +124,12 @@ async function main(signal: AbortSignal) {
       return runAvailable(request);
     },
   };
-  const observer = tracer.TuiTracer.shared();
+  const tracers = tracer.TuiTracer.shared();
   await using lifetime = new AsyncDisposableStack();
-  lifetime.defer(() => observer instanceof tracer.TuiTracer ? observer.finish() : undefined);
+  for (const tui of tracers) lifetime.defer(() => tui.finish());
   const root = {
     context: await JuncoGraph.fromYaml(source, {
-      args: { cwd: process.cwd(), code: { Join }, recorder, tracer: observer, signal },
+      args: { cwd: process.cwd(), code: { Join }, recorder, tracers, signal },
       parameters: {
         scheduler: (name) => fauxScheduler(name, decide[name]!, name === "root" ? decisions : []),
         ladder,

@@ -1209,7 +1209,7 @@ export type CandidateLane = {
 type CandidateBatchRunOptions = {
   readonly snapshot: GraftSnapshot;
   readonly lanes: readonly CandidateLane[];
-  readonly observer?: tracer.DataflowTracer;
+  readonly observers?: readonly tracer.DataflowTracer[];
   /** What happens to a failed researcher; default `"ignore"`: its shard stays incomplete. */
   readonly taskFailurePolicy?: agent.TaskFailurePolicy;
   readonly apply: RefactorApplier;
@@ -1427,7 +1427,7 @@ export async function runCandidateBatch(options: CandidateBatchRunOptions, signa
   {
     const execution = await JuncoGraph.fromYaml<FinalizeBatchContext>(doc, {
       args: {
-        cwd: root, tracer: options.observer, collection, policy: tools.LockPolicy, tools: members,
+        cwd: root, tracers: options.observers ?? [], collection, policy: tools.LockPolicy, tools: members,
         context: { lanes: graphLanes, outcomes, apply: options.apply, signal }, code, recorder, signal,
       },
       parameters: { scheduler: () => schedules.strength(laneStrength, schedules.parallel()), ladder },
@@ -1490,11 +1490,11 @@ function liveRunner(options: {
   readonly collection: tools.ToolCollection;
   readonly graft: mcp.JuncoMcpTools;
   readonly resources: AsyncDisposableStack;
-  readonly observer: tracer.DataflowTracer;
+  readonly observers: readonly tracer.DataflowTracer[];
   readonly recorder: syntax.JuncoArgs["recorder"];
   readonly onApplied: (refactor: AcceptedRefactor, files: readonly string[]) => void;
 }): { readonly runBatch: BatchRunner; readonly refreshSnapshot: SnapshotRefresher } {
-  const { root, collection, observer, recorder } = options;
+  const { root, collection, observers, recorder } = options;
   let shared: { readonly models: ModelRuntime; readonly research: readonly AgentTool[] } | undefined;
 
   const acquireShared = async (signal?: AbortSignal) => {
@@ -1537,7 +1537,7 @@ function liveRunner(options: {
       options.onApplied(refactor, files);
       return files;
     };
-    return runCandidateBatch({ root, snapshot, lanes, observer, collection, apply, ladder, recorder }, signal);
+    return runCandidateBatch({ root, snapshot, lanes, observers, collection, apply, ladder, recorder }, signal);
   };
 
   return {
@@ -1567,7 +1567,7 @@ async function runYakShaver(repositoryRoot: string = process.cwd(), signal?: Abo
     // Recorded only under a validated work-tree root; batch graphs all close before it does.
     const recorder = recordings.adopt(await problemRecorder(root), (owned) => owned.close());
     const buildCollection = lifetime.adopt(await tools.ToolCollection.create(root, { policy: tools.EmptyPolicy, sandbox: "always" }), (collection) => collection.close());
-    const observer = new OpikTracer(new Opik({ apiUrl: process.env.OPIK_URL_OVERRIDE ?? "http://localhost:5173/api" }), "runYakShaver");
+    const observers = [new OpikTracer(new Opik({ apiUrl: process.env.OPIK_URL_OVERRIDE ?? "http://localhost:5173/api" }), "runYakShaver")];
     const graft = mcp.JuncoMcpTools.add({
       name: "graft",
       type: "stdio",
@@ -1581,7 +1581,7 @@ async function runYakShaver(repositoryRoot: string = process.cwd(), signal?: Abo
       collection: protectedCollection,
       graft,
       resources: lifetime,
-      observer,
+      observers,
       recorder,
       onApplied: (refactor, files) => {
         applied++;

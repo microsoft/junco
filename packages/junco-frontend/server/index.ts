@@ -5,3 +5,4 @@ export type {
   Link,
 } from "./events.js";
 export { JuncoFrontend } from "./frontend.js";
+export { FrontendRecorder } from "./recorder.js";

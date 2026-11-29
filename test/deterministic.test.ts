@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import {
   DataflowNodeError,
-  DummyTracer,
+  type DataflowTracer,
   Edge,
   Message,
   TriggerEntry,
@@ -31,7 +31,7 @@ import {
 
 import { terminalPorts } from "./deterministic-support.ts";
 
-const quiet = new DummyTracer();
+const quiet: readonly DataflowTracer[] = [];
 
 // Deterministic coroutines inside real JuncoGraphs on the real parallel policy: cooperative abort,
 // draining close and the single-consumer guard, observed through graph drives, edges and results.
@@ -987,7 +987,7 @@ describe("policy and borrowed collections", () => {
         ports.sink,
         Width.create(1),
         UNBOUNDED,
-        undefined,
+        [],
         LockPolicy,
         empty,
       );
@@ -999,7 +999,7 @@ describe("policy and borrowed collections", () => {
         ports.sink,
         Width.create(1),
         UNBOUNDED,
-        undefined,
+        [],
         undefined as never,
       );
     }, TypeError);

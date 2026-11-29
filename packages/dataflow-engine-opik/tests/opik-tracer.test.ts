@@ -41,11 +41,11 @@ function receiver(status: (record: Received) => number | Promise<number>) {
   return { received, server, client };
 }
 
-async function runOnce(tracer: OpikTracer) {
+async function runOnce(observer: OpikTracer) {
   const graph = new DataflowGraph<void, typeof Schema, number, never>(
     Width.create(1),
     Width.create(1),
-    tracer,
+    [observer],
   );
   const only = graph.addNode({
     id: NodeId.create("only"),
@@ -196,7 +196,7 @@ test("observeAgent exports one llm child span per model turn under the open acti
     stopReason: "stop",
   };
   const turn = { lane: "main", runId: "run", turnId: "turn", message, toolResults: [] };
-  const graph = new DataflowGraph<void, typeof Schema, number, never>(Width.create(1), Width.create(1), tracer);
+  const graph = new DataflowGraph<void, typeof Schema, number, never>(Width.create(1), Width.create(1), [tracer]);
   const only = graph.addNode({
     id: NodeId.create("only"), state: undefined, trigger: TriggerRule.always(),
     // biome-ignore lint/correctness/useYield: the body must return on its first activation.

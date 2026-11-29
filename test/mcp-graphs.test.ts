@@ -17,13 +17,7 @@ import {
   fauxProvider,
   fauxToolCall,
 } from "@earendil-works/pi-ai";
-import {
-  DummyTracer,
-  NodeId,
-  type NodeIdType,
-  UNBOUNDED,
-  Width,
-} from "dataflow-engine";
+import { NodeId, type NodeIdType, UNBOUNDED, Width } from "dataflow-engine";
 import * as O from "fp-ts/lib/Option.js";
 import { JuncoAgent } from "junco-agent";
 import { JuncoMcpTools, McpBuilder } from "junco-mcp";
@@ -113,7 +107,7 @@ function single(agent: JuncoAgent, collection: ToolCollection) {
     ports.sink,
     Width.create(1),
     UNBOUNDED,
-    new DummyTracer(),
+    [],
     LockPolicy,
     collection,
   );
@@ -166,7 +160,7 @@ test(
             ports.sink,
             Width.create(1),
             UNBOUNDED,
-            new DummyTracer(),
+            [],
             LockPolicy,
             collection,
           );
@@ -269,7 +263,7 @@ test(
       };
       for (let index = 0; index < 2; index++) {
         const context = await JuncoGraph.fromYaml(document, {
-          args: { cwd: seed, collection: built, tracer: new DummyTracer() },
+          args: { cwd: seed, collection: built, tracers: [] },
           parameters: { ladder, scheduler: () => schedules.parallel() },
         });
         const forgetGraph = defer(() => context.graph.close());
@@ -403,7 +397,7 @@ test(
             ports.sink,
             Width.create(1),
             UNBOUNDED,
-            new DummyTracer(),
+            [],
             LockPolicy,
             collection,
           );

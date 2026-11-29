@@ -4,8 +4,8 @@ import { runMemoryLimit } from "../examples/resource-scenarios.ts";
 import { ExampleTracer } from "../examples/tracing.ts";
 
 test("cookbook: memory limit never pairs two 3000 MB sinks under 4 GB", async () => {
-  const tracer = ExampleTracer.create("cookbook/memory-limit");
-  const { waves, consumed, sourceResult } = await runMemoryLimit(tracer);
+  const tracers = ExampleTracer.create("cookbook/memory-limit");
+  const { waves, consumed, sourceResult } = await runMemoryLimit(tracers);
   assert.deepEqual(waves, [
     ["source"],
     ["source", "A", "D"],

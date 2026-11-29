@@ -267,10 +267,10 @@ async function main(signal: AbortSignal): Promise<void> {
     const ladder = new schedules.ModelLadder(models, LADDER);
     signal.throwIfAborted();
     const recorder = lifetime.adopt(await problemRecorder(repositoryRoot), (owned) => owned.close());
-    const observer = tracer.TuiTracer.shared();
-    lifetime.defer(() => observer instanceof tracer.TuiTracer ? observer.finish() : undefined);
+    const tracers = tracer.TuiTracer.shared();
+    for (const tui of tracers) lifetime.defer(() => tui.finish());
     const execution = await JuncoGraph.fromYaml(source, {
-      args: { cwd: repositoryRoot, code: { Interpreter, Executor }, context, params: { query }, recorder, signal, tracer: observer },
+      args: { cwd: repositoryRoot, code: { Interpreter, Executor }, context, params: { query }, recorder, signal, tracers },
       parameters: { scheduler: () => schedules.parallel(), ladder },
     });
     lifetime.adopt(execution.graph, (owned) => owned.close());

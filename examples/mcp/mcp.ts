@@ -86,10 +86,10 @@ async function runMcpExample(signal?: AbortSignal): Promise<void> {
         .build(repositoryRoot, { policy: tools.LockPolicy, recorder, signal }),
       (owned) => owned.close(),
     );
-    const observer = tracer.TuiTracer.shared();
-    lifetime.defer(() => observer instanceof tracer.TuiTracer ? observer.finish() : undefined);
+    const tracers = tracer.TuiTracer.shared();
+    for (const tui of tracers) lifetime.defer(() => tui.finish());
     const execution = await JuncoGraph.fromYaml(source, {
-      args: { cwd: repositoryRoot, code: { Reports }, policy: tools.LockPolicy, collection, recorder, tracer: observer, signal },
+      args: { cwd: repositoryRoot, code: { Reports }, policy: tools.LockPolicy, collection, recorder, tracers, signal },
       parameters: { scheduler: () => schedules.parallel(), ladder: new schedules.ModelLadder(models, LADDER) },
     });
     lifetime.adopt(execution.graph, (g) => g.close());

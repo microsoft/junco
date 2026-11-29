@@ -55,11 +55,11 @@ test("cookbook: filters cold days with global mean AND-trigger", async () => {
   ];
 
   const results: Row[] = [];
-  const tracer = ExampleTracer.create("cookbook/filters-cold-days");
+  const tracers = ExampleTracer.create("cookbook/filters-cold-days");
   const graph = new DataflowGraph<void, Msg, string, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    tracers,
   );
 
   const sourceId = graph.addNode(

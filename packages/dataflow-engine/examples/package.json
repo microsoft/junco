@@ -4,7 +4,7 @@
   "type": "module",
   "imports": {
     "#example-tracer": {
-      "dataflow-no-tracing": "./tracing-dummy.ts",
+      "dataflow-no-tracing": "./tracing-none.ts",
       "default": "./tracing-opik.ts"
     }
   },

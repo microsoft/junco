@@ -4,18 +4,11 @@ import {
   BACKGROUND_CONTEXT,
   MemorySessionRepo,
 } from "@earendil-works/pi-agent-core";
-import {
-  Deterministic,
-  graph,
-  JuncoGraph,
-  schedules,
-  syntax,
-  tracer,
-} from "junco";
+import { Deterministic, graph, JuncoGraph, schedules, syntax } from "junco";
 import type { TSchema } from "typebox";
 import { countedCollection, offlineLadder } from "./support.ts";
 
-const args = { cwd: process.cwd(), tracer: new tracer.DummyTracer() };
+const args = { cwd: process.cwd(), tracers: [] };
 const parameters: syntax.JuncoParameters = {
   scheduler: () => schedules.parallel(),
 };

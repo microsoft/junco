@@ -210,8 +210,7 @@ Compose `errors.record(errors.retry({ afterMs: 100, times: 2 }, errors.escalate(
 
 | Export | Kind | Source | Summary |
 | --- | --- | --- | --- |
-| `tracer.DummyTracer` | class | `packages/dataflow-engine/src/dummy-tracer.ts` | A `DataflowTracer` that deliberately traces nothing: no serialization, timestamps, retained payloads, logging or I/O. |
-| `tracer.TuiTracer` | class | `src/tui-tracer.ts` | One lazily acquired, terminal-owning display shared by synchronous graph observers (`TuiTracer.shared()` is the `JuncoGraph` default). |
+| `tracer.TuiTracer` | class | `src/tui-tracer.ts` | `TuiTracer.shared()` returns one shared display on an interactive terminal, none otherwise. Pass the list explicitly; graphs have no tracers by default. |
 | `tracer.JsonlRecorder` | class | `src/jsonl-recorder.ts` | Projects profile events into dataflow-profile JSONL training samples: one per successful graph activation, keyed by its `/`-joined node IDs, plus standalone probe samples. |
 | `tracer.GrafanaRecorder` | class | `src/grafana-recorder.ts` | Persists profile events as metrics of one session `streamId`. |
 | `tracer.DataflowTracer` | interface | `packages/dataflow-engine/src/dataflow-tracer.ts` | Pluggable execution observer. |

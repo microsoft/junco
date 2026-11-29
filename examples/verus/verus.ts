@@ -166,7 +166,7 @@ async function loadVerusMcp(bridgeDir: string): Promise<mcp.McpBuilder> {
 }
 
 type VerusFeedback = Readonly<{ review: string; cleanup: string }>;
-type LoopOptions = Pick<syntax.JuncoArgs, "signal" | "tracer" | "recorder"> & {
+type LoopOptions = Pick<syntax.JuncoArgs, "signal" | "tracers" | "recorder"> & {
   readonly ladder: schedules.ModelLadder;
   readonly tools: ReadonlyMap<graph.NodeIdType, tools.ToolCollection>;
 };
@@ -176,7 +176,7 @@ function assignmentFor(workspace: VerusWorkspace, feedback?: VerusFeedback): str
 }
 
 /** Keep all three sessions and their diagnostics subscriptions until cancellation, also after success. */
-export async function runVerusLoop(workspace: VerusWorkspace, { signal, tracer, recorder, tools, ladder }: LoopOptions): Promise<void> {
+export async function runVerusLoop(workspace: VerusWorkspace, { signal, tracers = [], recorder, tools, ladder }: LoopOptions): Promise<void> {
   signal?.throwIfAborted();
   for (const role of roles) {
     if (!tools.has(graph.NodeId.create(role))) throw new Error(`Missing Verus collection for ${role}`);
@@ -186,7 +186,7 @@ export async function runVerusLoop(workspace: VerusWorkspace, { signal, tracer, 
   const verification = { runs: () => { if (failure) throw failure; return runs; } };
   const context: VerusRoundContext = { assignment: assignmentFor(workspace), verification };
   const execution = await JuncoGraph.fromYaml(source, {
-    args: { cwd: workspace.outputDir, tools, signal, tracer, recorder, context, code: { PrepareReviewer, PrepareCleanup } },
+    args: { cwd: workspace.outputDir, tools, signal, tracers, recorder, context, code: { PrepareReviewer, PrepareCleanup } },
     parameters: { scheduler: () => schedules.parallel(), ladder },
   });
   await using resources = new AsyncDisposableStack();
@@ -225,9 +225,9 @@ async function runVerus(request: VerusRequest, signal?: AbortSignal): Promise<vo
   signal?.throwIfAborted();
   if (process.platform === "win32") throw new Error("Verus MCP loop requires POSIX");
   const workspace = await prepareVerusSource(request, signal);
-  const observer = tracer.TuiTracer.shared();
+  const tracers = tracer.TuiTracer.shared();
   await using resources = new AsyncDisposableStack();
-  resources.defer(() => observer instanceof tracer.TuiTracer ? observer.finish() : undefined);
+  for (const tui of tracers) resources.defer(() => tui.finish());
   const recorder = resources.adopt(await problemRecorder(workspace.outputDir), (owned) => owned.close());
   const bridgeDir = await mkdtemp(join(workspace.outputDir, ".junco-verus-mcp-"));
   resources.defer(() => rm(bridgeDir, { recursive: true, force: true }));
@@ -241,7 +241,7 @@ async function runVerus(request: VerusRequest, signal?: AbortSignal): Promise<vo
     const collection = resources.adopt(await verus.build(workspace.outputDir, { signal, recorder }), owned => owned.close());
     collections.set(graph.NodeId.create(role), collection);
   }
-  await runVerusLoop(workspace, { tools: collections, signal, tracer: observer, ladder, recorder });
+  await runVerusLoop(workspace, { tools: collections, signal, tracers, ladder, recorder });
 }
 
 if (import.meta.main) await runCli(async (signal) => {

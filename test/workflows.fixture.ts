@@ -20,7 +20,6 @@ import {
   schedules,
   syntax,
   tools as toolsApi,
-  tracer as tracerApi,
   workflows,
 } from "junco";
 import { Value } from "typebox/value";
@@ -155,7 +154,7 @@ try {
     args: {
       cwd: process.cwd(),
       collection,
-      tracer: new tracerApi.DummyTracer(),
+      tracers: [],
       // Uncapped: only the predicate ends the loop; the window watchdog below is the fixture's guard.
       ...schedules.ralph({
         until: (result, { round }) => {
@@ -224,7 +223,7 @@ try {
     args: {
       cwd: process.cwd(),
       collection,
-      tracer: new tracerApi.DummyTracer(),
+      tracers: [],
     },
     parameters: { scheduler: () => schedules.parallel(), ladder },
   };

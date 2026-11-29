@@ -1,5 +1,6 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
 import * as O from "fp-ts/lib/Option.js";
 import { context, parallel } from "junco-scheduler";
 import { type TSchema, Type } from "typebox";
@@ -15,7 +16,6 @@ import {
   DataflowDefinitionError,
   DataflowGraph,
   DataflowNodeError,
-  DummyTracer,
   Edge,
   EmitOnce,
   FinalMessages,
@@ -106,12 +106,16 @@ class RecordingTracer implements DataflowTracer {
   }
 }
 
-/** Run `body` with `console.warn` silenced, restoring it afterwards. */
-const quietly = async (body: () => Promise<void>): Promise<void> => {
+/** Count warnings without printing them, restoring `console.warn` afterwards. */
+const quietly = async (body: () => Promise<void>): Promise<number> => {
   const warn = console.warn;
-  console.warn = () => {};
+  let warnings = 0;
+  console.warn = () => {
+    warnings++;
+  };
   try {
     await body();
+    return warnings;
   } finally {
     console.warn = warn;
   }
@@ -123,7 +127,7 @@ test("primes receive no view; resumes receive exactly the scheduler-sized delive
   const graph = new DataflowGraph<void, typeof NumberSchema, string, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [tracer],
   );
   const consumed: number[] = [];
   const src = graph.addNode(
@@ -184,7 +188,7 @@ test("a terminal batch is traced as completed messages, not as a result", async 
   const graph = new DataflowGraph<void, typeof NumberSchema, string, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [tracer],
   );
   const out = Edge.message("out", NumberSchema);
   const src = graph.addNode({
@@ -218,7 +222,7 @@ test("a sink continuation and final batch are traced and delivered through its o
   const graph = new DataflowGraph<Port, typeof NumberSchema, number, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [tracer],
   );
   const external = Edge.message("outside", NumberSchema);
   const sink = new Sink<typeof NumberSchema, number>(
@@ -247,31 +251,31 @@ test("a sink continuation and final batch are traced and delivered through its o
   assert.equal(graph.results().has(sink.id), false);
 });
 
+const throwing: DataflowTracer = {
+  startRun: () => ({
+    startNode: () => ({
+      end() {
+        throw new Error("observer end");
+      },
+      fail() {
+        throw new Error("observer fail");
+      },
+    }),
+    end() {
+      throw new Error("observer run end");
+    },
+    fail() {
+      throw new Error("observer run fail");
+    },
+  }),
+};
+
 test("a throwing observer can neither replace a node's return nor its failure", async () => {
   await quietly(async () => {
-    const throwing: DataflowTracer = {
-      startRun: () => ({
-        startNode: () => ({
-          end() {
-            throw new Error("observer end");
-          },
-          fail() {
-            throw new Error("observer fail");
-          },
-        }),
-        end() {
-          throw new Error("observer run end");
-        },
-        fail() {
-          throw new Error("observer run fail");
-        },
-      }),
-    };
-
     const ok = new DataflowGraph<void, typeof NumberSchema, number, Error>(
       Width.create(1),
       UNBOUNDED,
-      throwing,
+      [throwing],
     );
     const answer = ok.addNode({
       state: undefined,
@@ -290,7 +294,7 @@ test("a throwing observer can neither replace a node's return nor its failure", 
     const bad = new DataflowGraph<void, typeof NumberSchema, number, Error>(
       Width.create(1),
       UNBOUNDED,
-      throwing,
+      [throwing],
     );
     const failing = bad.addNode({
       state: undefined,
@@ -314,7 +318,7 @@ test("a concurrent failure settles the root only after its column settles, keepi
   const graph = new DataflowGraph<void, typeof NumberSchema, string, Error>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [tracer],
   );
   const gate = Promise.withResolvers<void>();
   const firstFailed = Promise.withResolvers<void>();
@@ -373,7 +377,7 @@ test("each run snapshots current topology and resumes from resolved values witho
   const graph = new DataflowGraph<void, typeof NumberSchema, number, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [tracer],
   );
   const v = Edge.value("v", NumberSchema);
   const release = Edge.message("release", NumberSchema);
@@ -438,7 +442,7 @@ test("a definition error fails the root trace without inventing activations", as
   const graph = new DataflowGraph<void, typeof NumberSchema, string, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [tracer],
   );
   graph.addNode(
     new StepNode<void, typeof NumberSchema, string>(() => [], {
@@ -462,53 +466,7 @@ test("a definition error fails the root trace without inventing activations", as
   assert.deepEqual(tracer.runs[0]!.activations, []);
 });
 
-test("DummyTracer runs exactly like an untraced graph and never touches payloads", async () => {
-  const execute = async (tracer: DataflowTracer | undefined) => {
-    const feed = Edge.message<typeof NumberSchema, number>(
-      "feed",
-      NumberSchema,
-    );
-    const v = Edge.value("v", NumberSchema);
-    const graph = new DataflowGraph<void, typeof NumberSchema, number, never>(
-      Width.create(1),
-      UNBOUNDED,
-      tracer,
-    );
-    const consumed: number[] = [];
-    const src = graph.addNode(
-      new EmitOnce<void, typeof NumberSchema, number>(
-        () => [Message.create(feed, 1), Message.create(feed, 2)],
-        7,
-        {
-          state: undefined,
-          trigger: TriggerRule.always(),
-        },
-      ),
-    );
-    const dependent = graph.addNode({
-      state: undefined,
-      trigger: TriggerRule.allOf(TriggerEntry.on(feed), TriggerEntry.on(v)),
-      step: async function* (): NodeGenerator<typeof NumberSchema, number> {
-        const view = yield [];
-        consumed.push(...from(view, feed));
-        return consumed.reduce((sum, n) => sum + n, view.values.get(v.id)!);
-      },
-    });
-    graph.addEdge(src, dependent, feed).addEdge(src, dependent, v);
-    const results = await context({ graph, scheduler: parallel() }).run();
-    return { consumed, results: [...results] };
-  };
-
-  const dummy = new DummyTracer();
-  const untraced = await execute(undefined);
-  const traced = await execute(dummy);
-  assert.deepEqual(traced, untraced);
-  assert.deepEqual(untraced.consumed, [1, 2]);
-  assert.deepEqual(
-    untraced.results.map(([, value]) => value),
-    [7, 10],
-  );
-
+test("an empty tracer list preserves cyclic payload identity", async () => {
   type Cyclic = { self?: Cyclic };
   const CyclicSchema = Type.Unsafe<Cyclic>(Type.Object({}));
   const cyclic: Cyclic = {};
@@ -517,7 +475,7 @@ test("DummyTracer runs exactly like an untraced graph and never touches payloads
   const graph = new DataflowGraph<void, typeof CyclicSchema, string, never>(
     Width.create(1),
     UNBOUNDED,
-    dummy,
+    [],
   );
   let received: Cyclic | undefined;
   const src = graph.addNode(
@@ -551,12 +509,12 @@ test("DummyTracer runs exactly like an untraced graph and never touches payloads
   );
 });
 
-/** A one-node graph whose node returns 42, observed by `tracer`. */
-const answerGraph = (tracer: DataflowTracer) => {
+/** A one-node graph whose node returns 42 on its first activation. */
+const answerGraph = (tracers: readonly DataflowTracer[]) => {
   const graph = new DataflowGraph<void, typeof NumberSchema, number, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    tracers,
   );
   const answer = graph.addNode({
     state: undefined,
@@ -591,7 +549,7 @@ test("a failing startRun or startNode observer leaves the node's result intact",
       }
     })();
     for (const tracer of [failingRun, failingNode]) {
-      const { graph, answer } = answerGraph(tracer);
+      const { graph, answer } = answerGraph([tracer]);
       const results = await context({ graph, scheduler: parallel() }).run();
       assert.equal(results.get(answer), 42);
       assert.deepEqual(graph.result(answer), O.some(42));
@@ -600,70 +558,57 @@ test("a failing startRun or startNode observer leaves the node's result intact",
   });
 });
 
-test("a throwing node fails identically with no tracer and with DummyTracer", async () => {
-  const sentinel = new Error("sentinel");
-  const execute = async (tracer: DataflowTracer | undefined) => {
-    const graph = new DataflowGraph<void, typeof NumberSchema, number, Error>(
-      Width.create(1),
-      UNBOUNDED,
-      tracer,
-    );
-    const failing = graph.addNode({
-      state: undefined,
-      trigger: TriggerRule.always(),
-      step: async function* (): NodeGenerator<typeof NumberSchema, number> {
-        yield [];
-        throw sentinel;
-      },
-    });
-    const error = await context({ graph, scheduler: parallel() })
-      .run()
-      .then(
-        () => assert.fail("run() must reject"),
-        (thrown: unknown) => thrown,
-      );
-    assert.ok(error instanceof DataflowNodeError);
-    return {
-      nodeId: error.nodeId,
-      cause: error.cause,
-      error: error.error,
-      status: graph.getNode(failing)!.status,
-      result: graph.result(failing),
-    };
+const delayed = (settled: string[], rejectRun = false): DataflowTracer => {
+  const later = async (label: string, reject = false) => {
+    await setImmediate();
+    settled.push(label);
+    if (reject) throw new Error(label);
   };
-  const dummy = new DummyTracer();
-  const untraced = await execute(undefined);
-  const traced = await execute(dummy);
-  assert.deepEqual(traced, untraced);
-  assert.equal(untraced.cause, sentinel);
-  assert.equal(untraced.error, sentinel);
-  assert.equal(untraced.nodeId, NodeId.create("0"));
-  assert.equal(untraced.status, "done");
-  assert.ok(O.isNone(untraced.result));
+  return {
+    startRun: () => ({
+      startNode: () => ({
+        end: () => later("step end"),
+        fail: () => later("step fail"),
+      }),
+      end: () => later("run end", rejectRun),
+      fail: () => later("run fail", rejectRun),
+    }),
+  };
+};
+
+test("every tracer observes each callback, a throwing tracer silences neither the others nor the node, and all completion promises are joined", async () => {
+  const recording = new RecordingTracer();
+  const settled: string[] = [];
+  const { graph, answer } = answerGraph([
+    throwing,
+    recording,
+    delayed(settled),
+  ]);
+  const warnings = await quietly(async () => {
+    const results = await context({ graph, scheduler: parallel() }).run();
+    assert.equal(results.get(answer), 42);
+    assert.deepEqual(settled, ["step end", "run end"]);
+  });
+  assert.equal(warnings, 2);
+  assert.equal(recording.runs.length, 1);
+  const [run] = recording.runs;
+  assert.deepEqual(run!.results, new Map([[answer, 42]]));
+  assert.deepEqual(run!.activations, [
+    {
+      id: answer,
+      phase: "prime",
+      messages: undefined,
+      values: undefined,
+      outcome: { done: true, value: 42 },
+    },
+  ]);
 });
 
 test("run() settles only after every promise a completion returned; a rejecting one is warned and ignored", async () => {
   await quietly(async () => {
     const settled: string[] = [];
-    const later = (label: string, reject = false) =>
-      new Promise<void>((resolve, fail) =>
-        setTimeout(() => {
-          settled.push(label);
-          if (reject) fail(new Error(label));
-          else resolve();
-        }, 10),
-      );
-    const tracer: DataflowTracer = {
-      startRun: () => ({
-        startNode: () => ({
-          end: () => later("step end"),
-          fail: () => later("step fail"),
-        }),
-        end: () => later("run end", true),
-        fail: () => later("run fail", true),
-      }),
-    };
-    const { graph, answer } = answerGraph(tracer);
+    const tracer = delayed(settled, true);
+    const { graph, answer } = answerGraph([tracer]);
     const results = await context({ graph, scheduler: parallel() }).run();
     assert.equal(results.get(answer), 42);
     assert.deepEqual(settled, ["step end", "run end"]);
@@ -673,7 +618,7 @@ test("run() settles only after every promise a completion returned; a rejecting 
     const bad = new DataflowGraph<void, typeof NumberSchema, number, Error>(
       Width.create(1),
       UNBOUNDED,
-      tracer,
+      [tracer],
     );
     bad.addNode({
       state: undefined,
@@ -704,7 +649,7 @@ test("a handled failure traces one raw activation fail and a normal run end with
   const graph = new DataflowGraph<void, typeof NumberSchema, string, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [tracer],
   );
   const cause = new Error("source exploded");
   const consumed: number[] = [];

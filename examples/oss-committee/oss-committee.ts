@@ -246,11 +246,11 @@ const ReviewAssignment: syntax.DeterministicNode<RoundContext> = ({ context, edg
 // partial research there and yields; the Architect starts from it while the Librarian waits,
 // paused, until the Architect returns. The review assignment always joins both final reports.
 
-type CommitteeOptions = Pick<syntax.JuncoArgs, "cwd" | "collection" | "tools" | "recorder" | "tracer" | "signal"> & {
+type CommitteeOptions = Pick<syntax.JuncoArgs, "cwd" | "collection" | "tools" | "recorder" | "tracers" | "signal"> & {
   readonly ladder: schedules.ModelLadder;
 };
 
-export async function createCommittee(request: string, search: SearchCounts, { cwd, collection, tools, recorder, tracer, signal, ladder }: CommitteeOptions) {
+export async function createCommittee(request: string, search: SearchCounts, { cwd, collection, tools, recorder, tracers = [], signal, ladder }: CommitteeOptions) {
   const context: RoundContext = { request, search, round: 1, published: new Map(), acceptedPartial: false,
     failuresBefore: search.failures(), searchesBefore: search.searches() };
   let previous: ReadonlyMap<graphApi.NodeIdType, unknown> = new Map();
@@ -279,7 +279,7 @@ export async function createCommittee(request: string, search: SearchCounts, { c
     }).map(([id]) => id);
   };
   const execution: YamlExecution = await JuncoGraph.fromYaml(source, {
-    args: { cwd, collection, tools, recorder, tracer, signal, context, code: { ResearchAssignment, DesignAssignment, ResearchRelease, ReviewAssignment } },
+    args: { cwd, collection, tools, recorder, tracers, signal, context, code: { ResearchAssignment, DesignAssignment, ResearchRelease, ReviewAssignment } },
     parameters: {
       ladder,
       scheduler: () => schedules.strength((_, id) => id === "Architect" ? "high" : id === "Reducer" ? "xhigh" : "med",
@@ -333,10 +333,10 @@ export async function convene(
   search: SearchCounts,
   review: Pick<ReviewTool, "takeVerdict">,
 ): Promise<string> {
-  const selected = options.tracer ?? tracer.TuiTracer.shared();
+  const selected = options.tracers ?? tracer.TuiTracer.shared();
   await using resources = new AsyncDisposableStack();
-  if (selected instanceof tracer.TuiTracer) resources.defer(() => selected.finish());
-  const committee = await createCommittee(request, search, { ...options, tracer: selected });
+  for (const tui of selected) if (tui instanceof tracer.TuiTracer) resources.defer(() => tui.finish());
+  const committee = await createCommittee(request, search, { ...options, tracers: selected });
   resources.use(committee.execution.graph);
   for (;;) {
     const plan = await committee.run();

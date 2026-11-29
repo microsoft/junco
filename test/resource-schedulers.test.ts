@@ -15,7 +15,6 @@ import {
 } from "@earendil-works/pi-ai";
 import {
   captureUsageContext,
-  DummyTracer,
   Edge,
   gigabytes,
   Message,
@@ -165,7 +164,7 @@ test("a scheduler's token estimates pick the cheapest racer; losers never start"
     ports.sink,
     Width.create(1),
     UNBOUNDED,
-    new DummyTracer(),
+    [],
     LockPolicy,
   );
   try {
@@ -249,7 +248,7 @@ test("agency ladders switch model and thinking before work, only when strength c
       ports.sink,
       Width.create(1),
       UNBOUNDED,
-      new DummyTracer(),
+      [],
       LockPolicy,
     );
     try {
@@ -345,7 +344,7 @@ function agencyGraph() {
     ports.sink,
     Width.create(1),
     UNBOUNDED,
-    new DummyTracer(),
+    [],
     LockPolicy,
   );
   return { ports, graph };

@@ -5,7 +5,7 @@ import {
   type DataflowGraph,
   DataflowNodeError,
   type DataflowRunTrace,
-  DummyTracer,
+  type DataflowTracer,
   EdgeId,
   NodeId,
 } from "dataflow-engine";
@@ -545,8 +545,8 @@ test("a failed lookup in one round does not block a later normal round", async (
   });
   const sinks: unknown[] = [];
   const sessions = new Map<string, Set<unknown>>();
-  const observer = new (class extends DummyTracer {
-    override startRun<S, N extends TSchema, T, EH>(
+  const observer = new (class implements DataflowTracer {
+    startRun<S, N extends TSchema, T, EH>(
       graph: DataflowGraph<S, N, T, EH>,
     ): DataflowRunTrace<N, T> {
       return {
@@ -568,7 +568,7 @@ test("a failed lookup in one round does not block a later normal round", async (
       };
     }
   })();
-  const plan = await committee.run(observer);
+  const plan = await committee.run([observer]);
   assert.equal(sessions.size, 3);
   for (const seen of sessions.values()) assert.equal(seen.size, 1);
   assert.equal(sinks.length, 1);
@@ -609,8 +609,8 @@ test("cancellation at Reducer settlement does not publish or start another round
   const controller = new AbortController();
   const reason = new Error("stop before publication");
   let published = false;
-  const observer = new (class extends DummyTracer {
-    override startRun<S, N extends TSchema, T, EH>(
+  const observer = new (class implements DataflowTracer {
+    startRun<S, N extends TSchema, T, EH>(
       _graph: DataflowGraph<S, N, T, EH>,
     ): DataflowRunTrace<N, T> {
       return {
@@ -627,7 +627,7 @@ test("cancellation at Reducer settlement does not publish or start another round
     }
   })();
   await assert.rejects(
-    committee.run(observer, controller.signal),
+    committee.run([observer], controller.signal),
     (error) => error === reason,
   );
   assert.equal(published, false);

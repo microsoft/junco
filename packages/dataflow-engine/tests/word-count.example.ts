@@ -4,9 +4,9 @@ import { ExampleTracer } from "../examples/tracing.ts";
 import { runWordCount } from "../examples/word-count.ts";
 
 test("cookbook: OR-trigger unified word counter from split outputs", async () => {
-  const tracer = ExampleTracer.create("cookbook/or-unified-counter");
+  const tracers = ExampleTracer.create("cookbook/or-unified-counter");
   const { unifiedCounts, totalChars, unifiedFireCount, completed, sourceId } =
-    await runWordCount(tracer);
+    await runWordCount(tracers);
   const expected: [string, number][] = [
     ["A", 2],
     ["fantastic", 1],

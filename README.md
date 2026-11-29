@@ -140,7 +140,7 @@ const ladder = new schedules.ModelLadder(models, schedules.uniformLadder({ model
 const playwright = { name: "playwright", type: "stdio", command: "npx", args: ["-y", "@playwright/mcp@latest", "--headless"] } as const;
 /** One Playwright server, and so one browser, per browsing agent: its own collection. */
 const browsers = new Map<graph.NodeIdType, tools.ToolCollection>();
-const observer = tracer.TuiTracer.shared();
+const tracers = tracer.TuiTracer.shared();
 let answer: string;
 try {
   await using collections = new AsyncDisposableStack();
@@ -149,7 +149,7 @@ try {
     browsers.set(graph.NodeId.create(node), collections.adopt(browser, (c) => c.close()));
   }
   const execution = await JuncoGraph.fromYaml(source, {
-    args: { cwd: process.cwd(), tools: browsers, tracer: observer },
+    args: { cwd: process.cwd(), tools: browsers, tracers },
     parameters: { scheduler: () => schedules.parallel(), ladder },
   });
   try {
@@ -159,7 +159,7 @@ try {
     await execution.graph.close();
   }
 } finally {
-  if (observer instanceof tracer.TuiTracer) await observer.finish();
+  for (const tui of tracers) await tui.finish();
 }
 console.log(answer);
 ```
@@ -178,6 +178,15 @@ cd "$HOME/work/seed" && bun run /path/to/junco/examples/first/first.ts
 The [web monitor](packages/junco-frontend/) shows Graph and Tool calls above a full-width Tasks board. Row labels show the last eight characters of the task ID; hover a label to see the full ID. Click a card or graph node, or focus it and press Enter or Space, to open its live details without moving the board. Escape closes the details and returns focus to the trigger.
 
 The Graph panel fits the whole diagram below the run label. It chooses left-to-right or top-to-bottom, whichever makes the labels larger in the available space, and updates that choice when the panel resizes.
+
+Graphs have no execution observers by default. To keep a queryable log beside the live Monitor, open a `SqliteTracer` from `junco-frontend-sqlite` and pass `tracers: [frontend, store]`. Close both after the graph. The SQLite file appends each session and can be read while the workflow runs:
+
+```sql
+SELECT seq, at, kind, node, body FROM events
+WHERE session = (SELECT max(session) FROM events) ORDER BY seq;
+```
+
+The database contains raw messages and tool I/O. Use a private state directory.
 
 ### The three skills
 

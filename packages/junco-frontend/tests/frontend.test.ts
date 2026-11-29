@@ -31,11 +31,9 @@ const Schema = Type.Object({
 type S = typeof Schema;
 
 const newGraph = (frontend: JuncoFrontend) =>
-  new DataflowGraph<void, S, number, never>(
-    Width.create(1),
-    UNBOUNDED,
+  new DataflowGraph<void, S, number, never>(Width.create(1), UNBOUNDED, [
     frontend,
-  );
+  ]);
 
 /** `a` hands task T1 to `b` on edge `e`; both then return. */
 async function runHandoff(frontend: JuncoFrontend): Promise<void> {

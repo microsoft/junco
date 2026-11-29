@@ -295,9 +295,9 @@ export function teeRecorder(sinks: readonly tracer.ProfileRecorder<string>[]): t
 async function telemetry(
   profile: tracer.JsonlRecorder,
   name: string,
-): Promise<{ recorder: tracer.ProfileRecorder<string>; tracer: tracer.DataflowTracer }> {
+): Promise<{ recorder: tracer.ProfileRecorder<string>; tracers: readonly tracer.DataflowTracer[] }> {
   const live = await benchmarkTelemetry("swebench", name, "junco-swebench");
-  return { recorder: teeRecorder([profile, live.recorder]), tracer: live.tracer };
+  return { recorder: teeRecorder([profile, live.recorder]), tracers: live.tracers };
 }
 
 function dockerEnv(): NodeJS.ProcessEnv {
@@ -668,7 +668,7 @@ async function worker(problemDir: string, manifestPath: string, artifacts: strin
     const bash = sandboxBash(workflow, containers, acquired, (reason) => controller.abort(reason));
     const ladder = new schedules.ModelLadder(guardedModels(await copilotModels(workflow.ladder), log, assignments), workflow.ladder);
     const profiling = process.env.JUNCO_PROFILE_RUN_DIR !== undefined || process.env.JUNCO_GRAPH_RUN_DIR !== undefined;
-    const { recorder, tracer: observer, repo, index } = await openRecording(artifacts, problem.instance_id, releases, profiling);
+    const { recorder, tracers, repo, index } = await openRecording(artifacts, problem.instance_id, releases, profiling);
     if (workflow.profileRun !== undefined && workflow.graphHash !== undefined)
       receipt = { nonce: workflow.profileRun.nonce, graphHash: workflow.graphHash };
     const collections = new Map<graph.NodeIdType, tools.ToolCollection>();
@@ -683,7 +683,7 @@ async function worker(problemDir: string, manifestPath: string, artifacts: strin
       args: {
         cwd: dir,
         tools: collections,
-        tracer: observer,
+        tracers,
         recorder,
         signal: controller.signal,
         context: host,
@@ -802,7 +802,7 @@ async function preflight(): Promise<void> {
   const releases: Releases = [];
   let text: string;
   try {
-    const { recorder, tracer: observer, repo, index } = await openRecording(artifacts, "preflight", releases);
+    const { recorder, tracers, repo, index } = await openRecording(artifacts, "preflight", releases);
     const document = syntax.parse(PREFLIGHT);
     const collection = await tools.ToolCollection.create(cwd, {
       recorder,
@@ -814,7 +814,7 @@ async function preflight(): Promise<void> {
         cwd,
         code: { Relay },
         tools: new Map([[graph.NodeId.create("Probe"), collection]]),
-        tracer: observer,
+        tracers,
         recorder,
         agentOptions: await recordedSessions(assignments, cwd, repo, index),
       },

@@ -88,7 +88,7 @@ import {
   schedules,
   type Task,
   type TaskSchema,
-  tracer,
+  type tracer,
 } from "../src/index.ts";
 import type { NodePolicy, NodeRegistration } from "../src/node-policy.ts";
 
@@ -172,7 +172,7 @@ export async function factoriesKeepSpecializations(
   options: PiOptions,
   source: Source<Chat, AssistantMessage>,
   sink: Sink<Chat, AssistantMessage>,
-  tracer: DataflowTracer,
+  observer: DataflowTracer,
   collection: ToolCollection,
 ) {
   const graph = new JuncoGraph(
@@ -180,36 +180,36 @@ export async function factoriesKeepSpecializations(
     sink,
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [observer],
     LockPolicy,
     collection,
   );
   const execution = schedules.context({ scheduler: pi(options), graph });
   const retained: JuncoGraph = execution.graph;
-  const bounds: readonly [WidthType, WidthType, DataflowTracer] = [
+  const bounds: readonly [WidthType, WidthType, readonly DataflowTracer[]] = [
     graph.window,
     graph.threads,
-    graph.tracer,
+    graph.tracers,
   ];
   // @ts-expect-error source and sink are mandatory positional ports
-  void new JuncoGraph(Width.create(1), UNBOUNDED, tracer, LockPolicy);
+  void new JuncoGraph(Width.create(1), UNBOUNDED, [observer], LockPolicy);
   void new JuncoGraph(
     // @ts-expect-error ports cannot be reversed
     sink,
     source,
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [observer],
     LockPolicy,
   );
   // @ts-expect-error a direct graph requires its policy
-  void new JuncoGraph(source, sink, Width.create(1), UNBOUNDED, tracer);
+  void new JuncoGraph(source, sink, Width.create(1), UNBOUNDED, [observer]);
   void new JuncoGraph(
     source,
     sink,
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [observer],
     // @ts-expect-error a policy is an object, not its name
     "gitpolicy",
   );
@@ -234,7 +234,7 @@ export async function factoriesKeepSpecializations(
           sink,
           Width.create(1),
           UNBOUNDED,
-          undefined,
+          [],
           shared.policy,
           shared,
         ),
@@ -252,7 +252,7 @@ export async function factoriesKeepSpecializations(
         sink,
         Width.create(1),
         UNBOUNDED,
-        tracer,
+        [observer],
         shared.policy,
         shared,
       ),
@@ -499,7 +499,7 @@ export function persistenceIsANestedOptIn(
 export function wireTypesAndContextsArePreserved(
   graph: JuncoGraph<Num, string, unknown>,
   mock: MockAgent,
-  tracer: DataflowTracer,
+  observer: DataflowTracer,
 ) {
   const options: NodeOptions<Num, string> = {
     trigger: TriggerRule.always(),
@@ -541,7 +541,7 @@ export function wireTypesAndContextsArePreserved(
     ports.sink,
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [observer],
     LockPolicy,
   );
   const childId = child.addNode({ ...options, state: fibonacci });
@@ -618,7 +618,7 @@ export function juncoGraphIsTheRuntimeGraphState(
   graph: JuncoGraph,
   bare: DataflowGraph<Agentic, Chat, AssistantMessage, unknown>,
   protocol: JuncoAgentProtocol,
-  tracer: DataflowTracer,
+  observer: DataflowTracer,
   source: Source<Chat, AssistantMessage>,
   sink: Sink<Chat, AssistantMessage>,
 ) {
@@ -627,7 +627,7 @@ export function juncoGraphIsTheRuntimeGraphState(
     sink,
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [observer],
     EmptyPolicy,
   );
   const states: Agentic[] = [
@@ -978,7 +978,7 @@ export function namespacedNodeBindingsKeepWireTypes(
   child: NestedContext<Num, string>,
   source: Source<Num, string>,
   sink: Sink<Num, string>,
-  tracer: DataflowTracer,
+  observer: DataflowTracer,
 ) {
   const options: NodeOptions<Num, string> = {
     trigger: graphApi.trigger.TriggerRule.always(),
@@ -988,7 +988,7 @@ export function namespacedNodeBindingsKeepWireTypes(
     sink,
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [observer],
     LockPolicy,
   );
   const coroutine = new graphApi.nodes.Deterministic<Num, string>(
@@ -1205,14 +1205,14 @@ export function typedPortsAndNestedContexts(
   sink: Sink<Num, string>,
   wrongSink: Sink<Str, string>,
   wrongResult: Sink<Num, number>,
-  tracer: DataflowTracer,
+  observer: DataflowTracer,
 ) {
   const graph = new JuncoGraph(
     source,
     sink,
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [observer],
     LockPolicy,
   );
   const sourceSpec: NodeSpec<Agentic<Num, string>, Num, string> = source;
@@ -1261,7 +1261,7 @@ export function typedPortsAndNestedContexts(
     wrongSink,
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [observer],
     LockPolicy,
   );
   new JuncoGraph(
@@ -1270,7 +1270,7 @@ export function typedPortsAndNestedContexts(
     wrongResult,
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    [observer],
     LockPolicy,
   );
   // @ts-expect-error source IDs must be branded
@@ -1476,7 +1476,7 @@ export async function profileRecordersNarrowByResource(
     sink,
     Width.create(1),
     UNBOUNDED,
-    new tracer.DummyTracer(),
+    [],
     LockPolicy,
     collection,
     full.add_context("root"),

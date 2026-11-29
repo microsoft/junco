@@ -47,13 +47,15 @@ const inputPairs: [string, number][] = [
   ["c", 100],
 ];
 
-export async function runCombinePerKey(tracer?: DataflowTracer) {
+export async function runCombinePerKey(
+  tracers: readonly DataflowTracer[] = [],
+) {
   const sums: Result[] = [];
   const products: Result[] = [];
   const graph = new DataflowGraph<void, Msg, string, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    tracers,
   );
 
   const sourceId = graph.addNode(
@@ -165,8 +167,8 @@ export async function runCombinePerKey(tracer?: DataflowTracer) {
 }
 
 if (import.meta.main) {
-  const tracer = ExampleTracer.create("examples/combine-per-key");
-  const r = await runCombinePerKey(tracer);
+  const tracers = ExampleTracer.create("examples/combine-per-key");
+  const r = await runCombinePerKey(tracers);
   console.log(
     JSON.stringify({
       sums: r.sums.map((r) => [r.key, r.value]),

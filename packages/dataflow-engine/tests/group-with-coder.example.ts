@@ -50,11 +50,11 @@ test("cookbook: group with coder — parse and sum by player name", async () => 
   const inputLines = ["Alice,10", "Bob,5", "Alice,20", "Bob,15", "Alice,3"];
   const results: [string, number][] = [];
 
-  const tracer = ExampleTracer.create("cookbook/group-with-coder");
+  const tracers = ExampleTracer.create("cookbook/group-with-coder");
   const graph = new DataflowGraph<void, Msg, string, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    tracers,
   );
 
   const sourceId = graph.addNode(

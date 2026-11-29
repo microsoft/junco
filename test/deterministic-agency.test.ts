@@ -5,7 +5,6 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import {
   DataflowDefinitionError,
   DataflowNodeError,
-  DummyTracer,
   Edge,
   EdgeId,
   from,
@@ -581,7 +580,7 @@ for (const strategy of STRATEGIES) {
             childSink,
             Width.create(1),
             UNBOUNDED,
-            new DummyTracer(),
+            [],
             LockPolicy,
           ),
         });
@@ -832,7 +831,7 @@ for (const strategy of STRATEGIES) {
             parentPorts.sink,
             Width.create(1),
             UNBOUNDED,
-            new DummyTracer(),
+            [],
             LockPolicy,
           ]),
         TypeError,
@@ -1410,7 +1409,7 @@ describe("nested graphs", () => {
         childPorts.sink,
         Width.create(1),
         UNBOUNDED,
-        new DummyTracer(),
+        [],
         LockPolicy,
       ),
     });
@@ -1430,7 +1429,7 @@ describe("nested graphs", () => {
         parentPorts.sink,
         Width.create(1),
         UNBOUNDED,
-        new DummyTracer(),
+        [],
         LockPolicy,
       ),
     });
@@ -1714,7 +1713,7 @@ describe("source and sink boundaries", () => {
       sink,
       Width.create(1),
       UNBOUNDED,
-      new DummyTracer(),
+      [],
       LockPolicy,
     );
     const histories: (readonly Decision[])[] = [];
@@ -1872,7 +1871,7 @@ describe("source and sink boundaries", () => {
       ports.sink,
       Width.create(1),
       UNBOUNDED,
-      new DummyTracer(),
+      [],
       LockPolicy,
     );
     let waiting = true;
@@ -1946,7 +1945,7 @@ describe("source and sink boundaries", () => {
       ports.sink,
       Width.create(1),
       UNBOUNDED,
-      new DummyTracer(),
+      [],
       LockPolicy,
     );
     const graphWork = graph.addNode({
@@ -1957,7 +1956,7 @@ describe("source and sink boundaries", () => {
     });
     ports.connect(graph, graphWork);
     const extra = terminalPorts(Type.Number(), Type.String());
-    const args = [Width.create(1), UNBOUNDED, new DummyTracer(), LockPolicy];
+    const args = [Width.create(1), UNBOUNDED, [], LockPolicy];
     assert.throws(
       () => Reflect.construct(JuncoGraph, [{}, extra.sink, ...args]),
       TypeError,
@@ -2005,7 +2004,7 @@ describe("source and sink boundaries", () => {
           duplicateSink,
           Width.create(1),
           UNBOUNDED,
-          new DummyTracer(),
+          [],
           LockPolicy,
         ),
       DataflowDefinitionError,
@@ -2028,7 +2027,7 @@ describe("source and sink boundaries", () => {
       validSink,
       Width.create(1),
       UNBOUNDED,
-      new DummyTracer(),
+      [],
       LockPolicy,
     );
     const work = valid.addNode({
@@ -2135,7 +2134,7 @@ describe("nested sink publication", () => {
       sink,
       Width.create(1),
       UNBOUNDED,
-      new DummyTracer(),
+      [],
       LockPolicy,
     );
     const childContext = schedules.context({
@@ -2319,7 +2318,7 @@ describe("nested sink publication", () => {
         sink,
         Width.create(1),
         UNBOUNDED,
-        new DummyTracer(),
+        [],
         LockPolicy,
       );
       const childContext = schedules.context({

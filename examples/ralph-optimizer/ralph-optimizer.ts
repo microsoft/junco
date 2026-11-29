@@ -54,10 +54,10 @@ async function main(signal: AbortSignal): Promise<void> {
   const models = await ModelRuntime.create();
   try {
     await using lifetime = new AsyncDisposableStack();
-    const observer = tracer.TuiTracer.shared();
-    lifetime.defer(() => observer instanceof tracer.TuiTracer ? observer.finish() : undefined);
+    const tracers = tracer.TuiTracer.shared();
+    for (const tui of tracers) lifetime.defer(() => tui.finish());
     const execution = await JuncoGraph.fromYaml(source, {
-      args: { cwd: DIR, tracer: observer, signal, ...schedules.ralph({ until }) },
+      args: { cwd: DIR, tracers, signal, ...schedules.ralph({ until }) },
       parameters: { scheduler: () => schedules.parallel(), ladder: new schedules.ModelLadder(models, LADDER) },
     });
     lifetime.adopt(execution.graph, (g) => g.close());

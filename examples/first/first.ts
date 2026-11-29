@@ -13,15 +13,15 @@ const playwright = { name: "playwright", type: "stdio", command: "npx", args: ["
 let answer: string;
 {
   await using lifetime = new AsyncDisposableStack();
-  const observer = tracer.TuiTracer.shared();
-  lifetime.defer(() => observer instanceof tracer.TuiTracer ? observer.finish() : undefined);
+  const tracers = tracer.TuiTracer.shared();
+  for (const tui of tracers) lifetime.defer(() => tui.finish());
   const browsers = new Map<graph.NodeIdType, tools.ToolCollection>();
   for (const node of ["Bun", "Rust"]) {
     const collection = await new mcp.McpBuilder().add(playwright).build(process.cwd());
     browsers.set(graph.NodeId.create(node), lifetime.adopt(collection, (c) => c.close()));
   }
   const execution = await JuncoGraph.fromYaml(source, {
-    args: { cwd: process.cwd(), tools: browsers, tracer: observer },
+    args: { cwd: process.cwd(), tools: browsers, tracers },
     parameters: { scheduler: () => schedules.parallel(), ladder },
   });
   lifetime.defer(() => execution.graph.close());

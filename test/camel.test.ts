@@ -10,7 +10,7 @@ import {
   type Context,
   contentText,
 } from "@earendil-works/pi-ai";
-import { agent, graph, JuncoGraph, schedules, tools, tracer } from "junco";
+import { agent, graph, JuncoGraph, schedules, tools } from "junco";
 import {
   BOB_QUERY,
   type CamelContext,
@@ -93,7 +93,7 @@ async function build(plan: AssistantMessage, reply = bobReply) {
     args: {
       cwd,
       collection,
-      tracer: new tracer.DummyTracer(),
+      tracers: [],
       code: { Interpreter, Executor },
       context,
       params: { query: BOB_QUERY },

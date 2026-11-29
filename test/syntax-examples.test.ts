@@ -8,7 +8,7 @@ import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai";
-import { graph, JuncoGraph, schedules, syntax, tracer } from "junco";
+import { graph, JuncoGraph, schedules, syntax } from "junco";
 import { Reports } from "../examples/mcp/mcp.ts";
 import { userTexts } from "./deterministic-support.ts";
 import { countedCollection, offlineLadder } from "./support.ts";
@@ -28,7 +28,7 @@ async function build(source: string, respond: FauxResponseFactory) {
     args: {
       cwd,
       collection,
-      tracer: new tracer.DummyTracer(),
+      tracers: [],
       code: { Reports },
     },
     parameters: {

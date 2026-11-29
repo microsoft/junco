@@ -25,7 +25,9 @@ import {
 const StringSchema = Type.String();
 
 /** Pack activations under 4 GB using calibrated byte floors; retained memory needs headroom. */
-export async function runMemoryLimit(tracer?: DataflowTracer): Promise<{
+export async function runMemoryLimit(
+  tracers: readonly DataflowTracer[] = [],
+): Promise<{
   readonly waves: readonly (readonly string[])[];
   readonly consumed: readonly string[];
   readonly sourceResult: string | undefined;
@@ -33,7 +35,7 @@ export async function runMemoryLimit(tracer?: DataflowTracer): Promise<{
   const graph = new DataflowGraph<void, typeof StringSchema, string, never>(
     UNBOUNDED,
     UNBOUNDED,
-    tracer,
+    tracers,
   );
   const edges = ["toA", "toB", "toC", "toD"].map((name) =>
     Edge.message<typeof StringSchema, string>(name, StringSchema),
@@ -92,7 +94,9 @@ export async function runMemoryLimit(tracer?: DataflowTracer): Promise<{
 }
 
 /** Rank a one-shot race by calibrated token costs; the zero-cost anyOf join can finish first. */
-export async function runTokenRace(tracer?: DataflowTracer): Promise<{
+export async function runTokenRace(
+  tracers: readonly DataflowTracer[] = [],
+): Promise<{
   readonly winner: string | undefined;
   readonly waves: readonly (readonly string[])[];
   readonly started: readonly string[];
@@ -101,7 +105,7 @@ export async function runTokenRace(tracer?: DataflowTracer): Promise<{
   const graph = new DataflowGraph<void, typeof StringSchema, string, never>(
     UNBOUNDED,
     UNBOUNDED,
-    tracer,
+    tracers,
   );
   const edges = ["e1", "e2", "e3"].map((name) =>
     Edge.message<typeof StringSchema, string>(name, StringSchema),

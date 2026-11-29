@@ -34,6 +34,8 @@ export type DataflowProcessEvent = {
  * Pluggable execution observer. {@link DataflowGraph.evaluate} calls `startRun` once around the
  * complete planning/execution scope and reports every actual generator activation through the
  * returned handle.
+ * A graph holds a list of tracers; a throw or rejection from one does not prevent the graph
+ * from delivering callbacks to the others.
  *
  * CONTRACT: every callback is invoked synchronously and MUST NOT mutate the graph, the views, the
  * messages or the results it receives; anything retained past the callback must be snapshotted

@@ -228,7 +228,7 @@ try {
         cwd: seed,
         collection,
         recorder,
-        tracer: new tracer.DummyTracer(),
+        tracers: [],
       },
       parameters: {
         scheduler: () => schedules.parallel(),

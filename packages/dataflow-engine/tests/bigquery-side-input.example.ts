@@ -46,11 +46,11 @@ test("cookbook: bigquery side inputs attach corpus and word", async () => {
   const ignoreWord = "word1";
 
   const groups: GroupMsg[] = [];
-  const tracer = ExampleTracer.create("cookbook/bigquery-side-input");
+  const tracers = ExampleTracer.create("cookbook/bigquery-side-input");
   const graph = new DataflowGraph<void, Msg, string, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    tracers,
   );
 
   const makeStringSource = (

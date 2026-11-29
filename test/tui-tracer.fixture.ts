@@ -136,7 +136,8 @@ async function finish(tui: tracer.TuiTracer) {
 async function missingBinding(before: string, lazy: boolean) {
   await withNativeCleanup(async (defer) => {
     if (lazy) {
-      const tui = tracer.TuiTracer.shared();
+      const shared = tracer.TuiTracer.shared();
+      const [tui] = shared;
       assert.ok(tui instanceof tracer.TuiTracer);
       const forgetTui = defer(() => tui.close());
       const graphPorts = terminalPorts(Type.String(), Type.String());
@@ -145,7 +146,7 @@ async function missingBinding(before: string, lazy: boolean) {
         graphPorts.sink,
         Width.create(1),
         UNBOUNDED,
-        undefined,
+        shared,
         LockPolicy,
       );
       const graphContext = schedules.context({
@@ -311,7 +312,7 @@ async function scopes(tui: tracer.TuiTracer, signal: AbortSignal) {
         rootPorts.sink,
         Width.create(1),
         UNBOUNDED,
-        tui,
+        [tui],
         LockPolicy,
       );
       const rootContext = schedules.context({
@@ -409,7 +410,7 @@ async function tasksScenario(tui: tracer.TuiTracer, signal: AbortSignal) {
       outerPorts.sink,
       Width.create(1),
       UNBOUNDED,
-      tui,
+      [tui],
       LockPolicy,
     );
     const outerContext = schedules.context({
@@ -442,7 +443,6 @@ async function agentsScenario(
   before: string,
   signal: AbortSignal,
 ) {
-  const explicit = flags.has("--explicit");
   const constructionModes = modes();
   const graphPorts = terminalPorts();
   const graph = new JuncoGraph(
@@ -450,7 +450,7 @@ async function agentsScenario(
     graphPorts.sink,
     Width.create(1),
     UNBOUNDED,
-    explicit ? selected : undefined,
+    [selected],
     LockPolicy,
   );
   const graphContext = schedules.context({
@@ -541,14 +541,14 @@ async function quietTerminal(before: string, dumb: boolean) {
   );
   const selected = tracer.TuiTracer.shared();
   if (dumb) {
-    assert.ok(selected instanceof tracer.DummyTracer);
+    assert.deepEqual(selected, []);
     const graphPorts = terminalPorts(Type.String(), Type.String());
     const graph = new JuncoGraph(
       graphPorts.source,
       graphPorts.sink,
       Width.create(1),
       UNBOUNDED,
-      undefined,
+      selected,
       LockPolicy,
     );
     const graphContext = schedules.context({
@@ -576,22 +576,23 @@ async function quietTerminal(before: string, dumb: boolean) {
           "TuiTracer requires an interactive terminal on stdin and stdout",
     );
   } else {
-    assert.ok(selected instanceof tracer.TuiTracer);
+    const [tui] = selected;
+    assert.ok(tui instanceof tracer.TuiTracer);
     const graphPorts = terminalPorts(Type.String(), Type.String());
     const graph = new JuncoGraph(
       graphPorts.source,
       graphPorts.sink,
       Width.create(1),
       UNBOUNDED,
-      undefined,
+      selected,
       LockPolicy,
     );
     assert.equal(modes(), before);
     await graph.close();
-    await selected.finish();
-    await selected.close();
-    const fresh = tracer.TuiTracer.shared();
-    assert.ok(fresh instanceof tracer.TuiTracer && fresh !== selected);
+    await tui.finish();
+    await tui.close();
+    const [fresh] = tracer.TuiTracer.shared();
+    assert.ok(fresh instanceof tracer.TuiTracer && fresh !== tui);
     await fresh.close();
   }
   assert.deepEqual(
@@ -628,7 +629,7 @@ async function main() {
   await withNativeCleanup(async (defer) => {
     const selected = flags.has("--explicit")
       ? await tracer.TuiTracer.create()
-      : tracer.TuiTracer.shared();
+      : tracer.TuiTracer.shared()[0];
     assert.ok(
       selected instanceof tracer.TuiTracer,
       "a real terminal must select TuiTracer",

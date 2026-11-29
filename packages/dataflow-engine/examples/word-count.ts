@@ -42,7 +42,7 @@ const shortWordsEdge = Edge.message<Msg, string>("shortWords", MsgSchema);
 const longWordsEdge = Edge.message<Msg, string>("longWords", MsgSchema);
 const charSumEdge = Edge.message<Msg, string>("charSum", MsgSchema);
 
-export async function runWordCount(tracer?: DataflowTracer) {
+export async function runWordCount(tracers: readonly DataflowTracer[] = []) {
   const inputLines = ["A whole new world", "A new fantastic point of view"];
   const totalChars: number[] = [];
   const unifiedCounts = new Map<string, number>();
@@ -51,7 +51,7 @@ export async function runWordCount(tracer?: DataflowTracer) {
   const graph = new DataflowGraph<void, Msg, string, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    tracers,
   );
 
   const sourceId = graph.addNode(
@@ -166,8 +166,8 @@ export async function runWordCount(tracer?: DataflowTracer) {
 }
 
 if (import.meta.main) {
-  const tracer = ExampleTracer.create("examples/word-count");
-  const r = await runWordCount(tracer);
+  const tracers = ExampleTracer.create("examples/word-count");
+  const r = await runWordCount(tracers);
   console.log(
     JSON.stringify({
       counts: [...r.unifiedCounts.entries()].sort(([a], [b]) =>

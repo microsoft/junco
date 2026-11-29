@@ -1,7 +1,6 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import {
-  DummyTracer,
   Edge,
   Message,
   NodeId,
@@ -19,7 +18,7 @@ const NumberSchema = Type.Number();
 const StringSchema = Type.String();
 type NumberSchema = typeof NumberSchema;
 
-const options = { policy: LockPolicy, tracer: new DummyTracer() };
+const options = { policy: LockPolicy, tracers: [] };
 
 test("mapped skeletons execute parallel queues, feedback and isolated nodes independently", async () => {
   const skeleton = createGraph<string, void>({ multigraph: true });
@@ -108,7 +107,7 @@ test("mapped node specs seed cycles and preserve nested sink results", async () 
       childPorts.sink,
       Width.create(1),
       UNBOUNDED,
-      options.tracer,
+      options.tracers,
       LockPolicy,
     ),
   });

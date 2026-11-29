@@ -5,9 +5,9 @@ import { runFibonacci } from "../examples/fibonacci.ts";
 import { ExampleTracer } from "../examples/tracing.ts";
 
 test("cookbook: fibonacci via self-loop", async () => {
-  const tracer = ExampleTracer.create("cookbook/fibonacci");
+  const tracers = ExampleTracer.create("cookbook/fibonacci");
   const { results, completed, graph, fibId, sinkId } =
-    await runFibonacci(tracer);
+    await runFibonacci(tracers);
   assert.deepEqual(results, [0, 1, 1, 2, 3, 5, 8, 13, 21, 34]);
   assert.equal(completed.get(fibId), "emitted 10 fibs");
   assert.equal(completed.has(sinkId), false);

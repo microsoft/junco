@@ -44,8 +44,8 @@ export type AgentObserver = {
     events: JuncoAgent["events"],
   ): () => void;
 };
-const observesAgents = (tracer: unknown): tracer is AgentObserver =>
-  typeof (tracer as { observeAgent?: unknown } | undefined)?.observeAgent ===
+const observesAgents = (observer: unknown): observer is AgentObserver =>
+  typeof (observer as { observeAgent?: unknown } | undefined)?.observeAgent ===
   "function";
 
 const RETRY_PROMPT =
@@ -208,10 +208,15 @@ export class AgentDriver<N extends TSchema, V> {
     messages: readonly Message<N>[],
   ): Promise<AssistantMessage | undefined> {
     const agent = this.#agent;
-    const tracer = this.#registration?.tracer;
-    const detach = observesAgents(tracer)
-      ? tracer.observeAgent(node, agent.events)
-      : undefined;
+    const detaches: (() => void)[] = [];
+    for (const observer of this.#registration?.tracers ?? []) {
+      if (!observesAgents(observer)) continue;
+      try {
+        detaches.push(observer.observeAgent(node, agent.events));
+      } catch (error) {
+        console.warn("[junco] agent observer failed to attach", error);
+      }
+    }
     try {
       if (!(agent instanceof JuncoAgent))
         return await this.#advance(view, messages);
@@ -225,7 +230,13 @@ export class AgentDriver<N extends TSchema, V> {
         () => this.#advance(view, messages),
       );
     } finally {
-      detach?.();
+      for (const detach of detaches) {
+        try {
+          detach();
+        } catch (error) {
+          console.warn("[junco] agent observer failed to detach", error);
+        }
+      }
     }
   }
 

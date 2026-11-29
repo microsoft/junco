@@ -4,9 +4,9 @@ import { runCombinePerKey } from "../examples/combine-per-key.ts";
 import { ExampleTracer } from "../examples/tracing.ts";
 
 test("cookbook: combine-per-key sum and multiply from same source", async () => {
-  const tracer = ExampleTracer.create("cookbook/combine-per-key");
+  const tracers = ExampleTracer.create("cookbook/combine-per-key");
   const { sums, products, completed, sourceId } =
-    await runCombinePerKey(tracer);
+    await runCombinePerKey(tracers);
   assert.deepEqual(
     sums.map((r) => [r.key, r.value]),
     [

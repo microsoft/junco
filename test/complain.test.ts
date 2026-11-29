@@ -6,7 +6,7 @@ import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai";
-import { DummyTracer, type NodeIdType } from "dataflow-engine";
+import type { NodeIdType } from "dataflow-engine";
 import { LockPolicy } from "junco-tools";
 import { renderTask } from "../src/agent-node.ts";
 import { TaskSchema } from "../src/agentic.ts";
@@ -125,7 +125,7 @@ function newGraph() {
     ports.sink,
     graph.Width.create(1),
     graph.UNBOUNDED,
-    new DummyTracer(),
+    [],
     LockPolicy,
   );
   const execution = schedules.context({

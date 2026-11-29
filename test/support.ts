@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import {
-  DummyTracer,
+  type DataflowRunTrace,
   Edge,
   Message,
   NodeId,
@@ -46,7 +46,7 @@ import {
 import type { SchedulerContext } from "junco-scheduler";
 import { pi, type SchedulerRequest } from "junco-scheduler/agent";
 import { LockPolicy, type NativeModule } from "junco-tools";
-import { Type } from "typebox";
+import { type TSchema, Type } from "typebox";
 
 import {
   type Plan,
@@ -57,6 +57,13 @@ import {
   toolTurn,
 } from "../packages/junco-scheduler/test/support.ts";
 import type { AgencyNodeMetadata } from "../src/node-policy.ts";
+
+/** For test observers that only watch agents or processes. */
+export const QUIET_RUN: DataflowRunTrace<TSchema, unknown> = {
+  startNode: () => ({ end() {}, fail() {} }),
+  end() {},
+  fail() {},
+};
 
 type Chat = typeof TaskSchema;
 
@@ -352,7 +359,7 @@ export async function agencyGraph(
     sink,
     Width.create(1),
     threads,
-    new DummyTracer(),
+    [],
     LockPolicy,
   );
   const context = schedules.context({

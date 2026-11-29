@@ -22,12 +22,12 @@ const multiplierToSink = Edge.message<typeof NumberSchema, string>(
   "multiplierToSink",
   NumberSchema,
 );
-export async function runMultiplier(tracer?: DataflowTracer) {
+export async function runMultiplier(tracers: readonly DataflowTracer[] = []) {
   const results: number[] = [];
   const graph = new DataflowGraph<void, typeof NumberSchema, string, never>(
     Width.create(1),
     Width.create(1),
-    tracer,
+    tracers,
   );
 
   const sourceId = graph.addNode({
@@ -76,7 +76,7 @@ export async function runMultiplier(tracer?: DataflowTracer) {
 }
 
 if (import.meta.main) {
-  const tracer = ExampleTracer.create("examples/multiplier");
-  const r = await runMultiplier(tracer);
+  const tracers = ExampleTracer.create("examples/multiplier");
+  const r = await runMultiplier(tracers);
   console.log(JSON.stringify(r.results));
 }

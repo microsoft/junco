@@ -11,7 +11,6 @@ export type {
   DataflowStepTrace,
   DataflowTracer,
 } from "./dataflow-tracer.js";
-export { DummyTracer } from "./dummy-tracer.js";
 export { Edge } from "./edges.js";
 export { DataflowDefinitionError, DataflowNodeError } from "./errors.js";
 export type { Identifiable } from "./identifiable.js";

@@ -1,13 +1,11 @@
-// `tracer`: the execution observer. A direct `JuncoGraph` takes one explicitly;
-// `TuiTracer.shared()` selects interactive TUI or the stateless `DummyTracer` no-op.
-// Profile recorders are a separate `recorder` dependency, never a tracer.
+// `tracer`: execution observers. Graphs take an empty list by default; callers can explicitly
+// select `TuiTracer.shared` for one interactive display (none off-terminal).
 
-export {
-  type DataflowProcessEvent,
-  type DataflowRunTrace,
-  type DataflowStepTrace,
-  type DataflowTracer,
-  DummyTracer,
+export type {
+  DataflowProcessEvent,
+  DataflowRunTrace,
+  DataflowStepTrace,
+  DataflowTracer,
 } from "dataflow-engine";
 export type {
   ProfileActivation,

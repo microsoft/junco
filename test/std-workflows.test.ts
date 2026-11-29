@@ -21,7 +21,6 @@ import {
   schedules,
   syntax,
   tools,
-  tracer,
   workflows,
 } from "junco";
 import type { TSchema } from "typebox";
@@ -301,7 +300,7 @@ const yamlOptions = (
   args: Partial<syntax.JuncoArgs>,
   parameters: Partial<syntax.JuncoParameters> = {},
 ) => ({
-  args: { cwd: process.cwd(), tracer: new tracer.DummyTracer(), ...args },
+  args: { cwd: process.cwd(), tracers: [], ...args },
   parameters: { scheduler: () => schedules.parallel(), ...parameters },
 });
 const selectorOf = (...steps: FauxResponseStep[]): RoleScript => ({

@@ -81,7 +81,7 @@ async function runRecorded(
         cwd: seed,
         collection,
         recorder,
-        tracer: new tracer.DummyTracer(),
+        tracers: [],
       },
       parameters: {
         scheduler: () => schedules.parallel(),
@@ -358,7 +358,7 @@ test("graph resources reach bash as cgroup pid limits", async () => {
             args: {
               cwd: seed,
               collection,
-              tracer: new tracer.DummyTracer(),
+              tracers: [],
               code: { Terminal: Constant(null) },
             },
             parameters: { scheduler: () => schedules.parallel() },

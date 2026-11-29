@@ -216,11 +216,11 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
   #version = 0;
   #observation: DataflowObservation<S, N, T> | undefined;
 
-  /** Execution bounds and optional observer; no scheduler is bound to a graph. */
+  /** Execution bounds and observers; every tracer receives every callback. */
   constructor(
     readonly window: Width,
     readonly threads: Width,
-    readonly tracer?: DataflowTracer,
+    readonly tracers: readonly DataflowTracer[] = [],
   ) {
     this.#graph = createGraph<Node<S, N, T>, Edge<N, T>>({ multigraph: true });
   }
@@ -594,7 +594,7 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
     let executing = false;
     let running: Promise<void> | undefined;
     let observed: Promise<PromiseSettledResult<void>> | undefined;
-    let trace: DataflowRunTrace<N, T> | undefined;
+    let traces: readonly DataflowRunTrace<N, T>[] = [];
     const execute: DataflowExecution<N, T> = (schedule, executionOptions) => {
       if (!active)
         return Promise.reject(
@@ -612,7 +612,7 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
       const work = this.#window(
         schedule,
         executionOptions,
-        trace,
+        traces,
         options?.signal,
       );
       running = work;
@@ -631,9 +631,7 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
       return work;
     };
     try {
-      const { tracer } = this;
-      if (tracer !== undefined)
-        trace = this.#observe(() => tracer.startRun(this));
+      traces = this.#fanOut(this.tracers, (tracer) => tracer.startRun(this));
       options?.signal?.throwIfAborted();
       let outcome: { ok: true; value: R } | { ok: false; error: unknown };
       try {
@@ -656,12 +654,10 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
         throw outcome.error;
       }
       if (drained?.status === "rejected") throw drained.reason;
-      const run = trace;
-      if (run !== undefined) this.#settle(() => run.end(this.#results));
+      for (const run of traces) this.#settle(() => run.end(this.#results));
       return outcome.value;
     } catch (error) {
-      const run = trace;
-      if (run !== undefined) this.#settle(() => run.fail(error));
+      for (const run of traces) this.#settle(() => run.fail(error));
       throw error;
     } finally {
       active = false;
@@ -675,7 +671,7 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
   async #window(
     schedule: Schedule,
     options: Parameters<DataflowExecution<N, T>>[1],
-    execution: DataflowRunTrace<N, T> | undefined,
+    execution: readonly DataflowRunTrace<N, T>[],
     signal: AbortSignal | undefined,
   ): Promise<void> {
     signal?.throwIfAborted();
@@ -761,6 +757,16 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
       console.warn("[dataflow-engine] observer callback failed", error);
       return undefined;
     }
+  }
+
+  /** Open every handle independently; only successful opens receive subsequent callbacks. */
+  #fanOut<H, R>(handles: readonly H[], open: (handle: H) => R): R[] {
+    const opened: R[] = [];
+    for (const handle of handles) {
+      const result = this.#observe(() => open(handle));
+      if (result !== undefined) opened.push(result);
+    }
+    return opened;
   }
 
   /**
@@ -875,7 +881,7 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
   async #runNode(
     { id, inputs }: NodeSchedule,
     continuationOnly: boolean,
-    execution: DataflowRunTrace<N, T> | undefined,
+    execution: readonly DataflowRunTrace<N, T>[],
     signal: AbortSignal | undefined,
     reportRuntime: ((kind: ResourceKind, value: number) => void) | undefined,
   ): Promise<void> {
@@ -886,7 +892,7 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
       );
     const runtime = this.#runtimeOf(id);
     assertUsageAllowed();
-    let activation: DataflowStepTrace<N, T> | undefined;
+    let activation: DataflowStepTrace<N, T>[] = [];
     let started: number | undefined;
     /** The current throw, if any, came from the node body. */
     let inBody = false;
@@ -896,10 +902,9 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
       let step: IteratorResult<NodeYield<N>, T | FinalMessages<N>>;
       let newAdmission: boolean;
       if (node.status === "ready") {
-        if (execution !== undefined)
-          activation = this.#observe(() =>
-            execution.startNode(id, "prime", undefined),
-          );
+        activation = this.#fanOut(execution, (run) =>
+          run.startNode(id, "prime", undefined),
+        );
         inBody = true;
         if (reportRuntime !== undefined) started = performance.now();
         node.generator = node.step(); // method call, so a non-arrow body sees the node as `this`
@@ -926,10 +931,9 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
         const view = continuationOnly
           ? emptyView
           : viewOf<N, T>(batch, runtime.probe.values);
-        if (execution !== undefined)
-          activation = this.#observe(() =>
-            execution.startNode(id, "resume", view),
-          );
+        activation = this.#fanOut(execution, (run) =>
+          run.startNode(id, "resume", view),
+        );
         inBody = true;
         if (reportRuntime !== undefined) started = performance.now();
         step = await node.generator.next(view);
@@ -944,7 +948,6 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
       )
         runtime.remaining--;
 
-      const finished = activation;
       if (step.done === true) {
         node.status = "done";
         runtime.continuation = false;
@@ -955,20 +958,19 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
           if (runtime.repeatOnReturn) this.#rearm(node);
         }
         const terminal = step;
-        if (finished !== undefined) this.#settle(() => finished.end(terminal));
+        for (const trace of activation) this.#settle(() => trace.end(terminal));
       } else {
         const yielded = step.value;
         const messages = Array.isArray(yielded) ? yielded : yielded.resume;
         this.#publish(node, messages);
         runtime.continuation = !Array.isArray(yielded);
-        if (finished !== undefined)
-          this.#settle(() => finished.end({ done: false, value: messages }));
+        for (const trace of activation)
+          this.#settle(() => trace.end({ done: false, value: messages }));
       }
     } catch (cause) {
       runtime.continuation = false;
       node.status = "done";
-      const failed = activation;
-      if (failed !== undefined) this.#settle(() => failed.fail(cause));
+      for (const trace of activation) this.#settle(() => trace.fail(cause));
       // A wiring violation raised while routing a yield is a graph bug, not a node error; an
       // exhausted usage budget is no failure to recover from.
       if (cause instanceof DataflowDefinitionError || holdsUsageFailure(cause))

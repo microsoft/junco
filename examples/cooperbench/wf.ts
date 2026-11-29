@@ -467,7 +467,7 @@ export type YamlExecution = schedules.SchedulerContext<
   JuncoGraph<TSchema, unknown>
 >;
 
-export type PairOptions = Pick<syntax.JuncoArgs, "tracer" | "recorder"> & {
+export type PairOptions = Pick<syntax.JuncoArgs, "tracers" | "recorder"> & {
   readonly ladder: schedules.ModelLadder;
   readonly cwd?: string;
   readonly collection: tools.ToolCollection;
@@ -487,12 +487,12 @@ export async function createPair(request: PairRequest, options: PairOptions, wor
       install(child, { team: owner.team, node_id: child.nodeId });
     } });
   };
-  const { ladder, tracer: observer, recorder } = options;
+  const { ladder, tracers = [], recorder } = options;
   const execution = await JuncoGraph.fromYaml(workflow, {
     args: {
       cwd: options.cwd ?? process.cwd(),
       code: withOptimizerCode({ Inbox1: peerInbox("Agent1"), Inbox2: peerInbox("Agent2"), ...ralphUntil(RALPH_CHECKS, 3).code }, ASSIGNMENTS),
-      ...(observer === undefined ? {} : { tracer: observer }),
+      tracers,
       ...(recorder === undefined ? {} : { recorder }),
       collection: options.collection,
       signal: options.signal,
@@ -918,7 +918,7 @@ async function runPair(request: PairRequest, interrupt: AbortSignal, grafanaUrl:
     signal.throwIfAborted();
     pair = await createPair(request, {
       ladder,
-      tracer: observer,
+      tracers: [observer],
       recorder,
       collection,
       signal,

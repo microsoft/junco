@@ -30,12 +30,12 @@ const fibOut = Edge.message<typeof NumberSchema, string>(
   NumberSchema,
 );
 
-export async function runFibonacci(tracer?: DataflowTracer) {
+export async function runFibonacci(tracers: readonly DataflowTracer[] = []) {
   const results: number[] = [];
   const graph = new DataflowGraph<void, typeof NumberSchema, string, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    tracers,
   );
 
   const seedId = graph.addNode(
@@ -95,7 +95,7 @@ export async function runFibonacci(tracer?: DataflowTracer) {
 }
 
 if (import.meta.main) {
-  const tracer = ExampleTracer.create("examples/fibonacci");
-  const r = await runFibonacci(tracer);
+  const tracers = ExampleTracer.create("examples/fibonacci");
+  const r = await runFibonacci(tracers);
   console.log(JSON.stringify(r.results));
 }

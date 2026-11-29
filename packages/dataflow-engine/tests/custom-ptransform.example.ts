@@ -47,11 +47,11 @@ test("cookbook: custom-ptransform reusable count helper", async () => {
   const counts1: [string, number][] = [];
   const counts2: [string, number][] = [];
 
-  const tracer = ExampleTracer.create("cookbook/custom-ptransform");
+  const tracers = ExampleTracer.create("cookbook/custom-ptransform");
   const graph = new DataflowGraph<void, Msg, string, never>(
     Width.create(1),
     UNBOUNDED,
-    tracer,
+    tracers,
   );
 
   const sourceId = graph.addNode(

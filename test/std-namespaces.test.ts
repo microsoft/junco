@@ -13,17 +13,16 @@ import {
   workflows,
 } from "../src/index.ts";
 
-// The root `graph`, `schedules`, `tracer` and `trigger` namespaces compose into one runnable graph:
+// The root `graph`, `schedules` and `trigger` namespaces compose into one runnable graph:
 // constant fan-out sources feed an ordered fan-in, a persistent sink and a one-shot marker.
 test("root namespaces compose a fan-out/fan-in graph that runs once to quiescence", async () => {
   const NumberSchema = Type.Number();
   const ListSchema = Type.Array(NumberSchema);
   type Payload = typeof NumberSchema | typeof ListSchema;
-  const observer = new tracer.DummyTracer();
   const g = new graph.DataflowGraph<void, Payload, string, never>(
     graph.Width.create(1),
     graph.Width.create(1),
-    observer,
+    [],
   );
   const execution = context({ graph: g, scheduler: schedules.roundRobin() });
   const a = graph.Edge.message<typeof NumberSchema, string>("a", NumberSchema);

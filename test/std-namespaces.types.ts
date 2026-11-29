@@ -241,7 +241,7 @@ export function spawnBuildsTypedStars(
     root,
     tasks,
     (task) => child(task.label),
-    new tracer.DummyTracer(),
+    [],
   );
   const defaults = graph.JuncoGraph.spawn(
     agentSource,
@@ -395,7 +395,7 @@ export function triggerRulesDriveTypedNodes(
   ];
 }
 
-/** A consumer tracer: its handles see the traced graph's own message and result payloads. */
+/** A consumer tracer's handles see the traced graph's own message and result payloads. */
 class CountingTracer implements tracer.DataflowTracer {
   readonly events: string[] = [];
 
@@ -443,15 +443,8 @@ export async function tracerHandlesRetainPayloadTypes(
 ) {
   const counting = new CountingTracer();
   const tui: tracer.TuiTracer = await tracer.TuiTracer.create();
-  const shared: tracer.TuiTracer | tracer.DummyTracer =
-    tracer.TuiTracer.shared();
-  const tracers: tracer.DataflowTracer[] = [
-    counting,
-    new tracer.DummyTracer(),
-    tui,
-    shared,
-  ];
-  void tracers;
+  const shared: readonly tracer.TuiTracer[] = tracer.TuiTracer.shared();
+  const tracers: tracer.DataflowTracer[] = [counting, tui, ...shared];
   const run: tracer.DataflowRunTrace<Num, string> = counting.startRun(g);
   const primed: tracer.DataflowStepTrace<Num, string> = run.startNode(
     id,
@@ -476,20 +469,19 @@ export async function tracerHandlesRetainPayloadTypes(
   const traced = new graph.DataflowGraph<Counter, Num, string, never>(
     graph.Width.create(1),
     graph.UNBOUNDED,
-    counting,
+    tracers,
   );
   await tui.finish();
-  // The caller retains the shared default it hands a factory-built graph, and narrows it to finish.
-  const selected = tracer.TuiTracer.shared();
+  // The caller retains the shared TUI it hands a factory-built graph, and finishes it itself.
   new graph.JuncoGraph(
     source,
     sink,
     graph.Width.create(1),
     graph.UNBOUNDED,
-    selected,
+    shared,
     tools.LockPolicy,
   );
-  if (selected instanceof tracer.TuiTracer) await selected.finish();
+  await Promise.all(shared.map((observer) => observer.finish()));
   await tui.close();
   await tui[Symbol.asyncDispose]();
   return traced;

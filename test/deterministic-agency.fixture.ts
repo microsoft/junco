@@ -23,7 +23,6 @@ import {
   Task,
   TaskSchema,
   tools,
-  tracer,
 } from "junco";
 import type { TSchema } from "typebox";
 import { Value } from "typebox/value";
@@ -288,7 +287,7 @@ export async function runNumericMessagingFixture(): Promise<NumericMessagingSumm
       args: {
         cwd: process.cwd(),
         collection,
-        tracer: new tracer.DummyTracer(),
+        tracers: [],
       },
       parameters: { scheduler: () => schedules.parallel(), ladder },
     },
@@ -404,7 +403,7 @@ export async function runNumericNestingFixture(): Promise<NumericNestingSummary>
     {
       args: {
         cwd: process.cwd(),
-        tracer: new tracer.DummyTracer(),
+        tracers: [],
         code: { Seven: Constant(7), Echo: Forward("$source~>Echo"), Terminal },
       },
       parameters: { scheduler: () => schedules.parallel() },

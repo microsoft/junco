@@ -8,7 +8,6 @@ import {
   type DataflowRunTrace,
   type DataflowStepTrace,
   type DataflowTracer,
-  DummyTracer,
   FinalMessages,
   type Node,
 } from "dataflow-engine";
@@ -25,7 +24,9 @@ import { nodePolicies } from "./node-policy.js";
 const TERMINAL_ERROR =
   "TuiTracer requires an interactive terminal on stdin and stdout";
 const OWNERSHIP_ERROR = "A TUI session already owns this terminal";
-const quiet = new DummyTracer();
+// A caller can retain a TUI or run handle beyond its display's lifetime.
+const closedStep = { end() {}, fail() {} };
+const closedRun = { ...closedStep, startNode: () => closedStep };
 const graphSerials = new WeakMap<object, number>();
 let lastGraphSerial = 0;
 let lastRunSerial = 0;
@@ -132,13 +133,12 @@ function badgeBytes(node?: NativeTuiNode): number {
 export class TuiTracer implements DataflowTracer {
   static #shared: TuiTracer | undefined;
 
-  /** Select Dummy off-terminal; selecting the lazy interactive default performs no I/O. */
-  static shared(): TuiTracer | DummyTracer {
-    if (!interactive()) return quiet;
-    if (TuiTracer.#shared === undefined || TuiTracer.#shared.#released) {
+  /** One shared display on an interactive terminal; otherwise no tracers. */
+  static shared(): readonly TuiTracer[] {
+    if (!interactive()) return [];
+    if (TuiTracer.#shared === undefined || TuiTracer.#shared.#released)
       TuiTracer.#shared = new TuiTracer("JuncoGraph.run");
-    }
-    return TuiTracer.#shared;
+    return [TuiTracer.#shared];
   }
 
   /** Await exclusive acquisition, adopting an unused shared default when one exists. */
@@ -545,7 +545,7 @@ export class TuiTracer implements DataflowTracer {
   startRun<S, N extends TSchema, T, EH>(
     graph: DataflowGraph<S, N, T, EH>,
   ): DataflowRunTrace<N, T> {
-    if (this.#closed) return quiet.startRun(graph);
+    if (this.#closed) return closedRun;
     const current = graph as unknown as Graph;
     const run = ++lastRunSerial;
     const activations = new Set<Activation>();
@@ -564,8 +564,7 @@ export class TuiTracer implements DataflowTracer {
     };
     return {
       startNode: (id, phase, inputs): DataflowStepTrace<N, T> => {
-        if (this.#closed || ended)
-          return quiet.startRun(graph).startNode(id, phase, inputs);
+        if (this.#closed || ended) return closedStep;
         let activation: Activation | undefined;
         let settled = false;
         this.#guard(() => {

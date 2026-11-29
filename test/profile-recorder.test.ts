@@ -73,7 +73,7 @@ const options = async (
   args: {
     cwd,
     recorder,
-    tracer: new tracer.DummyTracer(),
+    tracers: [],
     collection: resources.adopt(countedCollection().collection, (c) =>
       c.close(),
     ),

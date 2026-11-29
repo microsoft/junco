@@ -484,7 +484,7 @@ for (const [flag, level, marker] of [
   ["", "ERROR", "TUI_SMOKE_OK"],
 ] as const) {
   test(
-    `real PTY ${flag || "automatic"} at LOG_LEVEL=${level}: lazy acquisition, live traces and retained final frame`,
+    `real PTY ${flag || "shared"} at LOG_LEVEL=${level}: live traces and retained final frame`,
     async () => {
       await withPty(
         flag ? [flag] : [],
@@ -813,7 +813,7 @@ test(
 
 for (const lazy of [false, true]) {
   test(
-    `interactive missing binding ${lazy ? "lazy finish/close" : "explicit create"} rejects without Dummy recovery and releases logger/terminal`,
+    `interactive missing binding ${lazy ? "lazy finish/close" : "explicit create"} rejects and releases logger/terminal`,
     async () => {
       await withPty(
         [lazy ? "--missing-lazy" : "--missing"],
@@ -880,11 +880,11 @@ import { LockPolicy } from "junco-tools";
 import { Type } from "typebox";
 assert.deepEqual(["SIGINT", "SIGTERM", "SIGHUP"].map((signal) => process.listenerCount(signal)), listeners);
 assert.deepEqual(Object.keys(require.cache).filter((path) => path.endsWith(".node")), addons);
-assert.ok(tracer.TuiTracer.shared() instanceof tracer.DummyTracer);
+assert.deepEqual(tracer.TuiTracer.shared(), []);
 const resultEdge = graph.Edge.value("quiet->$sink", Type.String());
 const source = new graph.nodes.Source(() => { throw new graph.DataflowDefinitionError("Portable graph does not accept external input"); }, { id: graph.NodeId.create("$source"), schema: Type.Never() });
 const sink = new graph.nodes.Sink(async function* () { yield []; const result = flow.result(graph.NodeId.create("quiet")); if (result._tag !== "Some") throw new Error("quiet result is absent"); return result.value; }, { id: graph.NodeId.create("$sink"), schema: Type.Never(), trigger: trigger.TriggerRule.when(resultEdge) });
-const flow = new JuncoGraph(source, sink, graph.Width.create(1), graph.UNBOUNDED, undefined, LockPolicy);
+const flow = new JuncoGraph(source, sink, graph.Width.create(1), graph.UNBOUNDED, [], LockPolicy);
 const execution = schedules.context({ graph: flow, scheduler: schedules.parallel() });
 const id = flow.addNode({ id: graph.NodeId.create("quiet"), trigger: trigger.TriggerRule.always(), state: new Deterministic(async function* () { yield []; return "done"; }, LockPolicy) });
 flow.addEdge(id, sink.id, resultEdge);

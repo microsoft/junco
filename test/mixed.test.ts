@@ -10,7 +10,7 @@ import {
   type DataflowGraph,
   DataflowNodeError,
   type DataflowRunTrace,
-  DummyTracer,
+  type DataflowTracer,
   EdgeId,
   NodeId,
 } from "dataflow-engine";
@@ -28,7 +28,7 @@ import {
   syntax,
 } from "../src/index.ts";
 import { userTexts } from "./deterministic-support.ts";
-import { countedCollection, offlineLadder } from "./support.ts";
+import { countedCollection, offlineLadder, QUIET_RUN } from "./support.ts";
 
 /** Asserts `rendered` is the Goals task with its `Task.create`-minted UUID, and returns that id. */
 function goalsTaskId(rendered: string): string {
@@ -51,16 +51,15 @@ function goalsTaskId(rendered: string): string {
 }
 
 /** Records the raw nested result before validation and its delivery to Reviewer. */
-class ReviewerInbox extends DummyTracer {
+class ReviewerInbox implements DataflowTracer {
   readonly received: unknown[] = [];
   readonly validated: unknown[] = [];
 
-  override startRun<S, N extends TSchema, T, EH>(
-    graph: DataflowGraph<S, N, T, EH>,
+  startRun<S, N extends TSchema, T, EH>(
+    _graph: DataflowGraph<S, N, T, EH>,
   ): DataflowRunTrace<N, T> {
-    const run = super.startRun(graph);
     return {
-      ...run,
+      ...QUIET_RUN,
       startNode: (id, phase, inputs) => {
         if (String(id) === "ValidateDraft")
           this.validated.push(
@@ -72,7 +71,7 @@ class ReviewerInbox extends DummyTracer {
               EdgeId.create("ValidateDraft~>Reviewer"),
             ) ?? []),
           );
-        return run.startNode(id, phase, inputs);
+        return QUIET_RUN.startNode(id, phase, inputs);
       },
     };
   }
@@ -147,7 +146,7 @@ async function mixedWorkflow(
   const { execution, reviewerId } = await MixedGraph.create({
     ladder: await offlineLadder(respond),
     collection,
-    tracer: inbox,
+    tracers: [inbox],
   });
   setup.defer(() => execution.graph.close());
   const nested = execution.graph.getNode(ralphId)!.state;

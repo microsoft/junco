@@ -26,12 +26,12 @@ export interface MixedGraph {
 }
 
 export const MixedGraph = {
-  async create({ collection, tracer, recorder, ladder }: Pick<syntax.JuncoArgs, "collection" | "tracer" | "recorder"> & { ladder: schedules.ModelLadder }): Promise<MixedGraph> {
+  async create({ collection, tracers = [], recorder, ladder }: Pick<syntax.JuncoArgs, "collection" | "tracers" | "recorder"> & { ladder: schedules.ModelLadder }): Promise<MixedGraph> {
     const reviewerId = graph.NodeId.create("Reviewer");
     const ralph = schedules.ralph({ rounds: 2 });
     const execution = await JuncoGraph.fromYaml(source, {
       args: {
-        cwd: process.cwd(), collection, tracer, recorder,
+        cwd: process.cwd(), collection, tracers, recorder,
         code: {
           ...ralph.code,
           ValidateDraft: ({ edges, policy }) => new graph.nodes.Deterministic<TSchema, unknown>(async function* () {
@@ -60,9 +60,9 @@ async function main(signal?: AbortSignal): Promise<void> {
     // LIFO: close the graph, finish the TUI it shares with the nested Ralph graph, then close the recorder.
     await using lifetime = new AsyncDisposableStack();
     const recorder = lifetime.adopt(await problemRecorder(process.cwd()), (owned) => owned.close());
-    const observer = tracer.TuiTracer.shared();
-    lifetime.defer(() => observer instanceof tracer.TuiTracer ? observer.finish() : undefined);
-    const { execution, reviewerId } = await MixedGraph.create({ ladder: new schedules.ModelLadder(models, LADDER), recorder, tracer: observer });
+    const tracers = tracer.TuiTracer.shared();
+    for (const tui of tracers) lifetime.defer(() => tui.finish());
+    const { execution, reviewerId } = await MixedGraph.create({ ladder: new schedules.ModelLadder(models, LADDER), recorder, tracers });
     lifetime.adopt(execution.graph, (graph) => graph.close());
     signal?.throwIfAborted();
     const results = await execution.run({ signal });

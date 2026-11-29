@@ -38,7 +38,7 @@ import {
   Task,
   TaskSchema,
   tools as toolsApi,
-  tracer,
+  type tracer,
   trigger,
 } from "../src/index.ts";
 import {
@@ -61,7 +61,7 @@ import {
 type Agent = agentApi.JuncoAgent;
 type Chat = typeof TaskSchema;
 
-const quiet = new tracer.DummyTracer();
+const quiet: readonly tracer.DataflowTracer[] = [];
 
 const closers: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
@@ -253,7 +253,7 @@ const yieldCall = (reason: string, id = "yield-call") =>
 
 /** The caller graph's execution, and its terminal ports to `connect` to its result node. */
 function taskExecution(
-  observer: tracer.DataflowTracer = quiet,
+  observers: readonly tracer.DataflowTracer[] = quiet,
   recorder?: toolsApi.ProfileRecorder<string>,
 ) {
   const ports = terminalPorts();
@@ -262,7 +262,7 @@ function taskExecution(
     ports.sink,
     graph.Width.create(1),
     graph.UNBOUNDED,
-    observer,
+    observers,
     LockPolicy,
     undefined,
     recorder,
@@ -582,7 +582,7 @@ describe("native tasks on a graph-driven caller", () => {
         };
       },
     };
-    const { execution, ports } = taskExecution(observer);
+    const { execution, ports } = taskExecution([observer]);
     const outer = execution.graph;
     const id = addPromptRun(outer, caller, "caller", "Start the workers");
     ports.connect(outer, id);
@@ -1548,7 +1548,7 @@ describe("native task lifecycle and complaints", () => {
     - { from: caller, to: $sink, kind: message, on: return, schema: *report }
 `,
       {
-        args: { cwd: process.cwd(), tracer: quiet, collection },
+        args: { cwd: process.cwd(), tracers: quiet, collection },
         parameters: { scheduler: () => schedules.parallel(), ladder },
       },
     );
@@ -2703,10 +2703,10 @@ describe("native tasks under a recorder", () => {
   });
 });
 
-describe("graph recorder bridge", () => {
-  /** nodeId1 ⊃ nodeId2 ⊃ NodeId_f, each graph traced by `delegate`. */
+describe("graph recorder tracer", () => {
+  /** nodeId1 ⊃ nodeId2 ⊃ NodeId_f, with the same observers at each level. */
   function nested(
-    delegate: tracer.DataflowTracer,
+    observers: readonly tracer.DataflowTracer[],
     recorder: toolsApi.ProfileRecorder<string>,
   ) {
     const level = (
@@ -2723,7 +2723,7 @@ describe("graph recorder bridge", () => {
         ports.sink,
         graph.Width.create(1),
         graph.UNBOUNDED,
-        delegate,
+        observers,
         LockPolicy,
         undefined,
         view,
@@ -2779,10 +2779,10 @@ describe("graph recorder bridge", () => {
     return { observer, seen };
   }
 
-  test("nested graphs record at wrapper paths once per run despite a throwing delegate", async () => {
+  test("nested graphs record at wrapper paths once per run despite a throwing observer", async () => {
     const { recorder, events } = testRecorder();
     const { observer, seen } = counting(true);
-    const execution = nested(observer, recorder);
+    const execution = nested([observer], recorder);
     closers.push(() => execution.graph.close());
 
     const results = await execution.run();
@@ -2804,7 +2804,7 @@ describe("graph recorder bridge", () => {
         event.category === "graph" &&
         event.operation === "evaluate",
     );
-    assert.equal(evaluations.length, seen.runs, "one bridge per graph run");
+    assert.equal(evaluations.length, seen.runs, "one evaluation per graph run");
     const leaf = events.find(
       ({ path, event }) =>
         path === "nodeId1::nodeId2::NodeId_f" && event.kind === "finish",
@@ -2818,7 +2818,7 @@ describe("graph recorder bridge", () => {
       assert.equal(event.kind === "start" && event.activation, undefined);
   });
 
-  test("a throwing recorder cannot hide delegate observations", async () => {
+  test("a throwing recorder cannot hide another tracer’s observations", async () => {
     const { observer, seen } = counting(false);
     const recorder = testRecorder().recorder;
     const throwing: toolsApi.ProfileRecorder<string> = {
@@ -2828,7 +2828,7 @@ describe("graph recorder bridge", () => {
         throw new Error("recorder failure");
       },
     };
-    const execution = nested(observer, throwing);
+    const execution = nested([observer], throwing);
     closers.push(() => execution.graph.close());
 
     await execution.run();
@@ -2840,10 +2840,10 @@ describe("graph recorder bridge", () => {
     const { recorder } = testRecorder();
     assert.throws(
       () =>
-        nested(new tracer.DummyTracer(), recorder).graph.addNode({
+        nested([], recorder).graph.addNode({
           id: graph.NodeId.create("stranger"),
           trigger: trigger.TriggerRule.always(),
-          state: nested(new tracer.DummyTracer(), testRecorder().recorder),
+          state: nested([], testRecorder().recorder),
         }),
       /ProfileRecorder instance mismatch/,
     );
@@ -2858,7 +2858,7 @@ describe("graph recorder bridge", () => {
     );
     assert.throws(
       () =>
-        nested(new tracer.DummyTracer(), recorder).graph.addNode({
+        nested([], recorder).graph.addNode({
           id: graph.NodeId.create("bare"),
           trigger: trigger.TriggerRule.always(),
           state: schedules.context({

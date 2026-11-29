@@ -114,7 +114,7 @@ graph:
 `);
   const { collection, active } = countedCollection();
   const execution = await JuncoGraph.fromYaml(document, {
-    args: { cwd: dir, collection, tracer: new tracer.DummyTracer() },
+    args: { cwd: dir, collection, tracers: [] },
     parameters: { scheduler: () => schedules.parallel(), ladder },
   });
   let value: unknown;
@@ -387,7 +387,7 @@ async function scenario(
       collection,
       context: { ...h.host, race: {} },
       signal: h.abort.signal,
-      tracer: new tracer.DummyTracer(),
+      tracers: [],
       ...(recorder === undefined ? {} : { recorder }),
     },
     parameters: { scheduler: workflow.scheduler, ladder },
@@ -440,7 +440,7 @@ group("solo baseline", () => {
     const ladder = await offlineLadder([fauxAssistantMessage("solo report", { stopReason: stop, ...(stop === "error" ? { errorMessage: "solo error" } : {}) })]);
     try {
       return await solo.run({
-        args: { cwd: tmpdir(), context: h.host, collection, tracer: new tracer.DummyTracer() },
+        args: { cwd: tmpdir(), context: h.host, collection, tracers: [] },
         parameters: { ladder },
       }, (g) => {
         const members = new Map();
@@ -1082,7 +1082,7 @@ async function nestedWorkers(shells: boolean): Promise<void> {
   if (counted) lifetime.defer(() => counted.collection.close());
   const execution = await JuncoGraph.fromYaml(document, {
     args: {
-      cwd, tools: collections, collection: counted?.collection, tracer: new tracer.DummyTracer(),
+      cwd, tools: collections, collection: counted?.collection, tracers: [],
       agentOptions: await recordedSessions(assignments, cwd, repo, index),
     },
     parameters: {
