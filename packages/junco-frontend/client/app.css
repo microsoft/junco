@@ -133,6 +133,14 @@ pre {
     12px / 1.4 ui-monospace,
     monospace;
 }
+.process-terminal {
+  height: 18em;
+  margin: 6px 0;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
 table {
   width: 100%;
   border-collapse: collapse;

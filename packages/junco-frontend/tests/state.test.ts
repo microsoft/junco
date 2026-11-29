@@ -5,6 +5,7 @@ import {
   latestRoot,
   reduce,
   type State,
+  unseen,
 } from "../client/state.ts";
 import type { FrontendEvent, FrontendEventBody } from "../server/index.ts";
 
@@ -163,7 +164,7 @@ const build = {
   process: "p1",
 } as const;
 
-test("process events fold into one record with separate streams and stay out of the log", () => {
+test("process events fold into one record with one combined output tail and stay out of the log", () => {
   const command = {
     label: "demo",
     command: "sh",
@@ -199,8 +200,8 @@ test("process events fold into one record with separate streams and stay out of 
       process: "p1",
       startedAt: at,
       ...command,
-      stdout: "out",
-      stderr: "err",
+      output: "outerr",
+      received: 6,
       endedAt,
       outcome: "exit",
       exitCode: 3,
@@ -221,8 +222,8 @@ test("replay without a process start retains the output tail and accepts a lone 
     args: [],
     cwd: "",
     seed: "",
-    stdout: "",
-    stderr: tail,
+    output: tail,
+    received: 70_000,
   });
   let state = step(first, { ...output, text: "!" });
   state = step(state, {
@@ -233,7 +234,10 @@ test("replay without a process start retains the output tail and accepts a lone 
     exitCode: null,
     error: "refused",
   });
-  expect(state.processes["1|work|p1"]?.stderr).toBe(tail.slice(1) + "!");
+  expect(state.processes["1|work|p1"]).toMatchObject({
+    output: tail.slice(1) + "!",
+    received: 70_001,
+  });
   expect(state.processes["2|work|p1"]).toMatchObject({
     label: "(unknown command)",
     startedAt: at,
@@ -241,9 +245,15 @@ test("replay without a process start retains the output tail and accepts a lone 
     outcome: "error",
     exitCode: null,
     error: "refused",
-    stdout: "",
-    stderr: "",
+    output: "",
+    received: 0,
   });
+});
+
+test("unseen output is the suffix, nothing, or the whole tail after clearing", () => {
+  expect(unseen("abcdef", 6, 4)).toEqual({ clear: false, text: "ef" });
+  expect(unseen("abc", 3, 3)).toEqual({ clear: false, text: "" });
+  expect(unseen("cdef", 6, 1)).toEqual({ clear: true, text: "cdef" });
 });
 
 test("only complete tasks are tasks", () => {

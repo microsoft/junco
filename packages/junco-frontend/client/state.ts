@@ -31,14 +31,29 @@ export type ProcessInfo = {
   cwd: string;
   seed: string;
   stagedDir?: string;
-  stdout: string;
-  stderr: string;
+  /** The last PROCESS_TAIL characters from both streams in arrival order. */
+  output: string;
+  /** Characters received so far, including those cut from `output`. */
+  received: number;
   endedAt?: string;
   outcome?: "exit" | "cancelled" | "timeout" | "error";
   exitCode?: number | null;
   error?: string;
 };
 export const PROCESS_TAIL = 65_536;
+
+/** Return the unseen suffix, or clear and replay the tail if the viewer fell behind. */
+export function unseen(
+  tail: string,
+  received: number,
+  written: number,
+): { clear: boolean; text: string } {
+  const count = received - written;
+  if (count <= 0) return { clear: false, text: "" };
+  if (count > tail.length) return { clear: true, text: tail };
+  return { clear: false, text: tail.slice(tail.length - count) };
+}
+
 /** A task-shaped message payload: junco-agent's `Task`, whose provenance fields are all required. */
 export type TaskPayload = {
   kind: string;
@@ -323,15 +338,16 @@ export function reduce(state: State, event: FrontendEvent): State {
           cwd,
           seed,
           stagedDir,
-          stdout: "",
-          stderr: "",
+          output: "",
+          received: 0,
         };
       }
       if (event.phase === "output") {
-        const { stream, text } = event;
+        const { text } = event;
         info = {
           ...info,
-          [stream]: (info[stream] + text).slice(-PROCESS_TAIL),
+          output: (info.output + text).slice(-PROCESS_TAIL),
+          received: info.received + text.length,
         };
       } else if (event.phase === "end") {
         const { outcome, exitCode, error } = event;
