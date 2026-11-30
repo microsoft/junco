@@ -675,7 +675,55 @@ describe("close", () => {
 });
 
 describe("single consumer", () => {
-  test("a second registration fails on activation without resolving its value edge", async () => {
+  test("a returned coroutine with a value self-edge runs again on the next delivery", async () => {
+    const ports = terminalPorts(Type.String(), Type.String());
+    const graph = new JuncoGraph(
+      ports.source,
+      ports.sink,
+      Width.create(1),
+      UNBOUNDED,
+      quiet,
+      LockPolicy,
+    );
+    const context = schedules.context({
+      graph,
+      scheduler: schedules.parallel(),
+    });
+    const first = Edge.message("first", Type.String());
+    const second = Edge.message("second", Type.String());
+    const seen: unknown[] = [];
+    const loop = Edge.value("loop", Type.String(), (value) => seen.push(value));
+    const node = graph.addNode({
+      // Separate FIFOs let anyOf deliver one payload per run instead of batching both.
+      trigger: TriggerRule.anyOf(
+        TriggerEntry.on(first),
+        TriggerEntry.on(second),
+      ),
+      state: new Deterministic<TString, string>(async function* () {
+        const inputs = yield [];
+        const batch =
+          inputs.messages.get(first.id) ?? inputs.messages.get(second.id);
+        const payload = batch?.[0];
+        assert.ok(payload !== undefined);
+        return payload;
+      }, LockPolicy),
+    });
+    graph.addEdge(graph.source.id, node, first);
+    graph.addEdge(graph.source.id, node, second);
+    graph.addEdge(node, node, loop);
+    ports.connect(graph, node);
+    try {
+      graph.emit(graph.source.id, Message.create(first, "one"));
+      graph.emit(graph.source.id, Message.create(second, "two"));
+      await context.run();
+      assert.deepEqual(seen, ["one", "two"]);
+      assert.deepEqual(graph.result(node), O.some("two"));
+    } finally {
+      await graph.close();
+    }
+  });
+
+  test("a concurrent registration fails on activation without resolving its value edge", async () => {
     const firstPorts = terminalPorts(Type.String(), Type.String());
     const first = new JuncoGraph(
       firstPorts.source,
@@ -689,8 +737,8 @@ describe("single consumer", () => {
       graph: first,
       scheduler: schedules.parallel(),
     });
-    // biome-ignore lint/correctness/useYield: a coroutine that completes without yielding.
     const shared = new Deterministic<TString, string>(async function* () {
+      yield [];
       return "first";
     }, LockPolicy);
     const firstId = first.addNode({
@@ -698,8 +746,8 @@ describe("single consumer", () => {
       state: shared,
     });
     firstPorts.connect(first, firstId);
-    await firstContext.run();
-    assert.deepEqual(first.result(firstId), O.some("first"));
+    await firstContext.step();
+    assert.ok(O.isNone(first.result(firstId)));
 
     const secondPorts = terminalPorts(Type.String(), Type.String());
 
@@ -741,6 +789,8 @@ describe("single consumer", () => {
     assert.ok(O.isNone(second.result(againId)));
     assert.equal((await secondContext.run()).has(downstreamId), false);
     assert.equal(downstream.ran, false);
+    await firstContext.run();
+    assert.deepEqual(first.result(firstId), O.some("first"));
 
     await first.close();
     await second.close();

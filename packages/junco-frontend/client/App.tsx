@@ -42,7 +42,7 @@ export function App() {
     <div className="app">
       <header>
         <h1>Junco Monitor</h1>
-        <span className="muted">{state.log.length} events</span>
+        <span className="muted">{state.log.length} graph events</span>
       </header>
       <main className="grid">
         <section className="panel graph-panel">

@@ -63,7 +63,7 @@ export type TaskPayload = {
   deps: string[];
   history: { node: string; desc: string; handoff: string }[];
 };
-/** How busy a task's holder is; tasks themselves have no done flag, a returned holder leaves them `waiting`. */
+/** How busy a task's holder is; a task leaves a holder that returns. */
 export type CardStatus = "queued" | "running" | "waiting" | "error";
 /** One task at one node: a kanban card. */
 export type Card = {
@@ -149,13 +149,13 @@ function withLive(
   };
 }
 
-/** `cards` with every card of `(graph, node)` in one of `from` moved to `to`. */
+/** Move matching cards at this holder to `to`, or remove them if it has finished. */
 function moveCards(
   cards: State["cards"],
   graph: number,
   node: string,
   from: readonly CardStatus[],
-  to: CardStatus,
+  to?: CardStatus,
 ): State["cards"] {
   let next = cards;
   for (const card of Object.values(cards))
@@ -163,8 +163,11 @@ function moveCards(
       card.graph === graph &&
       card.node === node &&
       from.includes(card.status)
-    )
-      next = { ...next, [card.id]: { ...card, status: to } };
+    ) {
+      if (next === cards) next = { ...cards };
+      if (to === undefined) delete next[card.id];
+      else next[card.id] = { ...card, status: to };
+    }
   return next;
 }
 
@@ -230,29 +233,40 @@ export function reduce(state: State, event: FrontendEvent): State {
     }
     case "step": {
       const { graph, node } = event;
-      if (event.outcome === "return")
-        return {
-          ...base,
-          graphs: withLive(state.graphs, graph, node, "done"),
-          cards: moveCards(state.cards, graph, node, ["running"], "waiting"),
-        };
       if (event.outcome === "error")
         return {
           ...base,
           graphs: withLive(state.graphs, graph, node, "error"),
           cards: moveCards(state.cards, graph, node, ["running"], "error"),
         };
-      let cards = moveCards(state.cards, graph, node, ["running"], "waiting");
+      const waiting = event.outcome === "yield";
+      let cards = moveCards(
+        state.cards,
+        graph,
+        node,
+        ["running"],
+        waiting ? "waiting" : undefined,
+      );
       const links = state.graphs[graph]?.links ?? [];
-      for (const { edge, payload } of event.messages) {
+      const messages = event.outcome === "return" ? [] : event.messages;
+      for (const { edge, payload } of messages) {
         if (!isTask(payload)) continue;
-        for (const link of links)
+        for (const link of links) {
+          if (link.id !== edge || link.from !== node) continue;
+          const sender = cards[cardId(payload.taskId, node)];
+          if (sender?.graph === graph && sender.status === "waiting") {
+            if (cards === state.cards) cards = { ...cards };
+            delete cards[sender.id];
+          }
+          const holder = cards[cardId(payload.taskId, link.to)];
           if (
-            link.id === edge &&
-            link.from === node &&
-            cards[cardId(payload.taskId, link.to)]?.status !== "running"
+            !holder ||
+            (holder.graph === graph &&
+              holder.status !== "running" &&
+              holder.status !== "error")
           )
             cards = upsertCard(cards, graph, link.to, payload, "queued");
+        }
       }
       return {
         ...base,
@@ -260,7 +274,7 @@ export function reduce(state: State, event: FrontendEvent): State {
           state.graphs,
           graph,
           node,
-          event.outcome === "final" ? "done" : "waiting",
+          waiting ? "waiting" : "done",
         ),
         cards,
       };

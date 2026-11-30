@@ -20,25 +20,30 @@ const labelOf = (event: FrontendEvent): string => {
   }
 };
 
-const preview = (text: string) => text.length > 120 ? `${text.slice(0, 120)}…` : text;
+const preview = (text: string) =>
+  text.length > 120 ? `${text.slice(0, 120)}…` : text;
 
 function MessageBody({ text }: { text: string }) {
   if (text.length <= PART_SIZE) return <p className="message-text">{text}</p>;
   const parts = [];
-  for (let start = 0; start < text.length;) {
+  for (let start = 0; start < text.length; ) {
     let end = Math.min(start + PART_SIZE, text.length);
     if (end < text.length) {
       const window = text.slice(start, end);
       const paragraph = window.lastIndexOf("\n\n");
-      const cut = paragraph >= 0 ? paragraph + 2 :
-        window.lastIndexOf("\n") + 1 || window.lastIndexOf(" ") + 1;
+      const cut =
+        paragraph >= 0
+          ? paragraph + 2
+          : window.lastIndexOf("\n") + 1 || window.lastIndexOf(" ") + 1;
       if (cut) end = start + cut;
       else if (text.codePointAt(end - 1)! > 0xffff) end--;
     }
     const part = text.slice(start, end);
     parts.push(
       <details className="message-part" key={start}>
-        <summary>Part {parts.length + 1}: <span>{preview(part.trimStart())}</span></summary>
+        <summary>
+          Part {parts.length + 1}: <span>{preview(part.trimStart())}</span>
+        </summary>
         <p className="message-text">{part}</p>
       </details>,
     );
@@ -51,7 +56,10 @@ function MessageDetails({ event }: { event: MessageEvent }) {
   const [open, setOpen] = useState(false);
   const { text, ...metadata } = event;
   return (
-    <details className="node-message" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details
+      className="node-message"
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
       <summary>
         <strong>{event.role}</strong>{" "}
         <time dateTime={event.at}>{event.at.slice(11, 19)}</time>{" "}
@@ -79,11 +87,25 @@ export function NodePanel({
   const info = state.graphs[graph]?.nodes[node];
   const messages: MessageEvent[] = [];
   const activity: FrontendEvent[] = [];
-  for (let i = state.log.length - 1; i >= 0 && messages.length + activity.length < MAX_ROWS; i--) {
+  for (
+    let i = state.log.length - 1;
+    i >= 0 && messages.length + activity.length < MAX_ROWS;
+    i--
+  ) {
     const event = state.log[i];
-    if (!event || event.graph !== graph || !("node" in event) || event.node !== node) continue;
+    if (
+      !event ||
+      event.graph !== graph ||
+      !("node" in event) ||
+      event.node !== node
+    )
+      continue;
     if (event.kind === "message") messages.push(event);
-    else if (event.kind === "activation" || event.kind === "step" || event.kind === "tool")
+    else if (
+      event.kind === "activation" ||
+      event.kind === "step" ||
+      event.kind === "tool"
+    )
       activity.push(event);
   }
   return (
@@ -98,7 +120,9 @@ export function NodePanel({
           <h4>Conversation ({messages.length})</h4>
           <ol className="node-conversation" aria-label="Conversation">
             {messages.reverse().map((event) => (
-              <li key={event.seq}><MessageDetails event={event} /></li>
+              <li key={event.seq}>
+                <MessageDetails event={event} />
+              </li>
             ))}
           </ol>
         </>

@@ -15,18 +15,22 @@ type Advance<N extends TSchema, T> = IteratorResult<
   T | FinalMessages<N>
 >;
 
+type Body<N extends TSchema, T> = (
+  signal: AbortSignal,
+  collection?: ToolCollection,
+) => NodeGenerator<N, T>;
+
 /**
- * A deterministic graph node body: one async generator speaking the engine's own
- * yield/view/result protocol, plus a cooperative abort signal and close.
+ * A deterministic graph node body: an async generator per run, speaking the engine's own
+ * yield/view/result protocol, with a cooperative abort signal and close.
  *
- * `body(signal, collection)` is invoked exactly once, by the constructor; its closure holds any
- * domain state. `collection` is the constructor's, borrowed: the coroutine holds its own lease on
- * it from construction until {@link close} finishes. The body may use its tools and mux but must
- * never close it; take `collection.lease()` to keep it beyond the coroutine. A pure coroutine
- * passes none and allocates no collection.
+ * `body(signal, collection)` is invoked on each {@link step} claim, or on the first direct advance.
+ * The node borrows `collection`, holding its own lease from construction until {@link close}
+ * finishes. The body may use its tools and mux but must never close it; take `collection.lease()`
+ * to keep it beyond the coroutine. A pure coroutine needs no collection.
  *
- * The coroutine has a single consumer: {@link step} hands out this instance once, and every
- * advance delegates to the one underlying generator without changing its yields or terminal value.
+ * Only one consumer may claim a run. Once it finishes, {@link step} can start a fresh run
+ * (for example, on a value self-edge); direct advances do not restart a finished generator.
  * A dependent body normally begins with `let view = yield []`; a source may emit immediately.
  *
  * {@link abort} signals `signal` and joins the advance in flight. {@link close} additionally drains
@@ -39,11 +43,9 @@ export class Deterministic<
 > implements NodeGenerator<N, T>
 {
   readonly #controller = new AbortController();
-  readonly #generator: NodeGenerator<N, T>;
-  /** Handed to its consumer by {@link step}, or advanced directly. */
-  #claimed = false;
-  /** Completed naturally or failed with an uncaught error. */
-  #finished = false;
+  readonly #body: Body<N, T>;
+  #generator: NodeGenerator<N, T> | undefined;
+  #state: "unclaimed" | "active" | "finished" = "unclaimed";
   /** The latest advance still in flight. */
   #pending: Promise<Advance<N, T>> | undefined;
   #close: Promise<void> | undefined;
@@ -61,48 +63,47 @@ export class Deterministic<
    *   compare by identity).
    */
   constructor(
-    body: (
-      signal: AbortSignal,
-      collection?: ToolCollection,
-    ) => NodeGenerator<N, T>,
+    body: Body<N, T>,
     policy: ToolCollection["policy"],
     collection?: ToolCollection,
   ) {
     checkPolicy(policy, collection);
     this.policy = policy;
     this.collection = collection;
-    this.#generator = body(this.signal, collection);
+    this.#body = body;
     this.#lease = collection?.lease();
   }
 
   /**
-   * The node body: returns this instance to its first and only consumer.
+   * Claim a fresh generator for this run.
    *
-   * @throws {JuncoAgentError} `invalid_state` once claimed or advanced directly.
+   * @throws {JuncoAgentError} `invalid_state` while another run is active, or `closed` after close.
    */
   readonly step = (): NodeGenerator<N, T> => {
-    if (this.#claimed) {
+    if (this.#close !== undefined)
+      throw new JuncoAgentError("closed", "Deterministic is closed");
+    if (this.#state === "active" || this.#pending !== undefined) {
       throw new JuncoAgentError(
         "invalid_state",
         "Deterministic coroutine already has a consumer",
       );
     }
-    this.#claimed = true;
+    this.#start();
     return this;
   };
 
   next(...args: [] | [ParentView<N, T>]): Promise<Advance<N, T>> {
-    return this.#advance(true, () => this.#generator.next(...args));
+    return this.#advance(true, (generator) => generator.next(...args));
   }
 
   return(
     value: T | FinalMessages<N> | PromiseLike<T | FinalMessages<N>>,
   ): Promise<Advance<N, T>> {
-    return this.#advance(false, () => this.#generator.return(value));
+    return this.#advance(false, (generator) => generator.return(value));
   }
 
   throw(error: unknown): Promise<Advance<N, T>> {
-    return this.#advance(true, () => this.#generator.throw(error));
+    return this.#advance(true, (generator) => generator.throw(error));
   }
 
   [Symbol.asyncIterator](): this {
@@ -140,16 +141,28 @@ export class Deterministic<
     return this.#close;
   }
 
+  #start(): NodeGenerator<N, T> {
+    this.#state = "active";
+    try {
+      const body = this.#body;
+      this.#generator = body(this.signal, this.collection);
+      return this.#generator;
+    } catch (error) {
+      this.#state = "finished";
+      throw error;
+    }
+  }
+
   #advance(
     guardFinished: boolean,
-    request: () => Promise<Advance<N, T>>,
+    request: (generator: NodeGenerator<N, T>) => Promise<Advance<N, T>>,
   ): Promise<Advance<N, T>> {
     if (this.#close !== undefined) {
       return Promise.reject(
         new JuncoAgentError("closed", "Deterministic is closed"),
       );
     }
-    if (guardFinished && this.#finished) {
+    if (guardFinished && this.#state === "finished") {
       return Promise.reject(
         new JuncoAgentError(
           "invalid_state",
@@ -157,20 +170,19 @@ export class Deterministic<
         ),
       );
     }
-    this.#claimed = true;
     let underlying: Promise<Advance<N, T>>;
     try {
-      underlying = request();
+      underlying = request(this.#generator ?? this.#start());
     } catch (error) {
       underlying = Promise.reject(error);
     }
     const tracked = underlying.then(
       (result) => {
-        if (result.done === true) this.#finished = true;
+        if (result.done === true) this.#state = "finished";
         return result;
       },
       (error: unknown) => {
-        this.#finished = true;
+        this.#state = "finished";
         throw error;
       },
     );
@@ -212,12 +224,14 @@ export class Deterministic<
     }
     try {
       // The cleanup value is never published as a node result.
-      let result = await this.#generator.return(undefined as T);
-      while (result.done !== true) result = await this.#generator.next();
+      if (this.#generator !== undefined) {
+        let result = await this.#generator.return(undefined as T);
+        while (result.done !== true) result = await this.#generator.next();
+      }
     } catch (error) {
       errors.push(error);
     }
-    this.#finished = true;
+    this.#state = "finished";
     try {
       await this.#lease?.close();
     } catch (error) {

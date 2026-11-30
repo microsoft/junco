@@ -47,26 +47,29 @@ test("the diagram follows the latest root run, not a child or a late completion"
   expect(latestRoot(graphs)).toBe(2);
 });
 
-test("a handed-off task's card moves queued → running → waiting, and a return leaves it waiting", () => {
-  let state = step(EMPTY, {
-    kind: "graph",
-    graph: 1,
-    nodes: [
-      { id: "a", status: "ready" },
-      { id: "b", status: "ready" },
-    ],
-    links: [{ from: "a", to: "b", id: "e", kind: "message" }],
-  });
-  state = step(state, {
-    kind: "activation",
-    ...where,
-    node: "a",
-    phase: "prime",
-    messages: [],
-    values: [],
-  });
-  expect(state.graphs[1]?.nodes.a?.live).toBe("running");
-  state = step(state, {
+const pipeline = {
+  kind: "graph",
+  graph: 1,
+  nodes: [
+    { id: "a", status: "ready" },
+    { id: "b", status: "ready" },
+  ],
+  links: [{ from: "a", to: "b", id: "e", kind: "message" }],
+} satisfies FrontendEventBody;
+
+const activation = {
+  kind: "activation",
+  ...where,
+  node: "a",
+  phase: "resume",
+  messages: [{ edge: "in", payloads: [task] }],
+  values: [],
+} satisfies FrontendEventBody;
+
+test("a task leaves its sender, waits between activations, and leaves its returning holder", () => {
+  const sender = step(step(EMPTY, pipeline), activation);
+  expect(sender.graphs[1]?.nodes.a?.live).toBe("running");
+  let state = step(sender, {
     kind: "step",
     ...where,
     node: "a",
@@ -74,16 +77,20 @@ test("a handed-off task's card moves queued → running → waiting, and a retur
     messages: [{ edge: "e", payload: task }],
   });
   expect(state.graphs[1]?.nodes.a?.live).toBe("waiting");
+  expect(sender.cards["T1@a"]?.status).toBe("running");
+  expect(state.cards["T1@a"]).toBeUndefined();
   expect(state.cards["T1@b"]?.status).toBe("queued");
   state = step(state, {
-    kind: "activation",
-    ...where,
+    ...activation,
     node: "b",
-    phase: "resume",
     messages: [{ edge: "e", payloads: [task] }],
-    values: [],
   });
-  expect(state.cards["T1@b"]?.status).toBe("running");
+  expect(state.cards["T1@b"]).toMatchObject({
+    status: "running",
+    taskId: "T1",
+    node: "b",
+    summary: "prompt: do",
+  });
   state = step(state, {
     kind: "step",
     ...where,
@@ -92,6 +99,7 @@ test("a handed-off task's card moves queued → running → waiting, and a retur
     messages: [],
   });
   expect(state.cards["T1@b"]?.status).toBe("waiting");
+  state = step(state, { ...activation, node: "b", messages: [] });
   state = step(state, {
     kind: "step",
     ...where,
@@ -99,25 +107,16 @@ test("a handed-off task's card moves queued → running → waiting, and a retur
     outcome: "return",
     value: 2,
   });
-  expect(state.cards["T1@b"]).toMatchObject({
-    status: "waiting",
-    taskId: "T1",
-    node: "b",
-    summary: "prompt: do",
-  });
+  expect(state.cards["T1@b"]).toBeUndefined();
+  expect(state.graphs[1]?.nodes.b?.live).toBe("done");
   expect(state.graphs[1]?.nodes.a?.live).toBe("waiting");
-  expect(state.log).toHaveLength(seq);
+  expect(state.log).toHaveLength(7);
 });
 
 test("a final publication completes the producer and queues its task downstream", () => {
-  const state = step(EMPTY, {
-    kind: "graph",
-    graph: 1,
-    nodes: [
-      { id: "a", status: "running" },
-      { id: "b", status: "ready" },
-    ],
-    links: [{ from: "a", to: "b", id: "e", kind: "message" }],
+  const state = step(step(EMPTY, pipeline), {
+    ...activation,
+    messages: [{ edge: "in", payloads: [task, { ...task, taskId: "T2" }] }],
   });
   const end = step(state, {
     kind: "step",
@@ -127,7 +126,38 @@ test("a final publication completes the producer and queues its task downstream"
     messages: [{ edge: "e", payload: task }],
   });
   expect(end.graphs[1]?.nodes.a?.live).toBe("done");
+  expect(end.cards["T1@a"]).toBeUndefined();
+  expect(end.cards["T2@a"]).toBeUndefined();
   expect(end.cards["T1@b"]?.status).toBe("queued");
+});
+
+test("a handoff preserves another graph's holder and a failed recipient", () => {
+  let state = step(step(EMPTY, pipeline), { ...activation, node: "b" });
+  state = step(state, {
+    kind: "step",
+    ...where,
+    node: "b",
+    outcome: "error",
+    error: "failed",
+  });
+  state = step(state, { ...activation, graph: 2 });
+  state = step(state, {
+    kind: "step",
+    ...where,
+    graph: 2,
+    node: "a",
+    outcome: "yield",
+    messages: [],
+  });
+  const handoff = step(state, {
+    kind: "step",
+    ...where,
+    node: "a",
+    outcome: "yield",
+    messages: [{ edge: "e", payload: task }],
+  });
+  expect(handoff.cards["T1@a"]).toMatchObject({ graph: 2, status: "waiting" });
+  expect(handoff.cards["T1@b"]?.status).toBe("error");
 });
 
 test("a tool start and end fold into one call", () => {
