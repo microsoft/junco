@@ -120,15 +120,30 @@ summary {
 summary:hover {
   color: var(--accent);
 }
-.node-message > summary {
+.node-conversation {
+  margin: 0;
+  padding-inline-start: 2rem;
+}
+.node-conversation li::marker,
+.node-message time {
+  color: var(--muted);
+}
+.node-message > summary,
+.message-part > summary {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.node-message[open] > summary > span {
+.node-message[open] > summary > span,
+.message-part[open] > summary > span {
   display: none;
 }
-.node-message > pre {
+.message-part {
+  margin-inline-start: 0.75rem;
+}
+.message-text {
+  margin: 0.5rem 0;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 pre {
