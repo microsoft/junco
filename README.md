@@ -177,6 +177,8 @@ cd "$HOME/work/seed" && bun run /path/to/junco/examples/first/first.ts
 
 The [web monitor](packages/junco-frontend/) shows Graph and Tool calls above a full-width Tasks board. Row labels show the last eight characters of the task ID; hover a label to see the full ID. Click a card or graph node, or focus it and press Enter or Space, to open its live details without moving the board. Escape closes the details and returns focus to the trigger.
 
+In node details, user and assistant messages start as one-line previews. Expand a row to read the full recorded text with its line breaks, or open **Event metadata** inside it to inspect fields such as the lane and sequence number.
+
 The Graph panel fits the whole diagram below the run label. It chooses left-to-right or top-to-bottom, whichever makes the labels larger in the available space, and updates that choice when the panel resizes.
 
 Graphs have no execution observers by default. To keep a queryable log beside the live Monitor, open a `SqliteTracer` from `junco-frontend-sqlite` and pass `tracers: [frontend, store]`. Close both after the graph. The SQLite file appends each session and can be read while the workflow runs:

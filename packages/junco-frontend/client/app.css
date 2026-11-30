@@ -120,6 +120,17 @@ summary {
 summary:hover {
   color: var(--accent);
 }
+.node-message > summary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.node-message[open] > summary > span {
+  display: none;
+}
+.node-message > pre {
+  overflow-wrap: anywhere;
+}
 pre {
   max-height: 16em;
   overflow: auto;

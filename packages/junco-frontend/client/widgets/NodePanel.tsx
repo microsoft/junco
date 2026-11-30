@@ -12,12 +12,26 @@ const labelOf = (event: FrontendEvent): string => {
       return `step ${event.outcome}`;
     case "tool":
       return `tool ${event.toolName} ${event.phase}`;
-    case "message":
-      return `${event.role}: ${event.text}`;
     default:
       return event.kind;
   }
 };
+
+function MessageDetails({ event }: { event: Extract<FrontendEvent, { kind: "message" }> }) {
+  const { text, ...metadata } = event;
+  return (
+    <details className="node-message">
+      <summary>
+        {event.at.slice(11, 19)} {event.role}: <span>{text.length > 120 ? `${text.slice(0, 120)}…` : text}</span>
+      </summary>
+      <pre>{text}</pre>
+      <details>
+        <summary>Event metadata</summary>
+        <pre>{JSON.stringify(metadata, null, 2)}</pre>
+      </details>
+    </details>
+  );
+}
 
 /** What one node did and is doing: status and its newest activations, steps, messages and tool calls. */
 export function NodePanel({
@@ -52,7 +66,9 @@ export function NodePanel({
       </h3>
       {info?.description && <p>{info.description}</p>}
       <ProcessList state={state} graph={graph} node={node} />
-      {rows.map((event) => (
+      {rows.map((event) => event.kind === "message" ? (
+        <MessageDetails key={event.seq} event={event} />
+      ) : (
         <details key={event.seq}>
           <summary>
             {event.at.slice(11, 19)} {labelOf(event)}
