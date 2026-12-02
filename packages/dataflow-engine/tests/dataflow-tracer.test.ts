@@ -688,3 +688,51 @@ test("a handled failure traces one raw activation fail and a normal run end with
   assert.deepEqual(run!.results, new Map([[sink, "sink"]]));
   assert.deepEqual(results, new Map([[sink, "sink"]]));
 });
+
+test("every queued message is published to tracers: emits, yielded batches and return edges, never value cells", async () => {
+  class PublishingTracer extends RecordingTracer {
+    readonly published: (readonly [NodeIdType, EdgeIdType, unknown])[] = [];
+    publish<S, N extends TSchema, T, EH>(
+      _graph: DataflowGraph<S, N, T, EH>,
+      from: NodeIdType,
+      edge: EdgeIdType,
+      payload: unknown,
+    ): void {
+      this.published.push([from, edge, payload]);
+    }
+  }
+  const tracer = new PublishingTracer();
+  const graph = new DataflowGraph<void, typeof NumberSchema, number, never>(
+    Width.create(1),
+    UNBOUNDED,
+    [tracer],
+  );
+  const out = Edge.message<typeof NumberSchema, number>("out", NumberSchema);
+  const settled = Edge.returned("settled", NumberSchema);
+  const cell = Edge.value("cell", NumberSchema);
+  const producer = graph.addNode({
+    state: undefined,
+    trigger: TriggerRule.always(),
+    async *step(): NodeGenerator<typeof NumberSchema, number> {
+      yield [Message.create(out, 1)];
+      return 2;
+    },
+  });
+  const parked = graph.addNode(
+    new StepNode<void, typeof NumberSchema, number>(() => [], {
+      state: undefined,
+      trigger: TriggerRule.never(),
+    }),
+  );
+  graph
+    .addEdge(producer, parked, out)
+    .addEdge(producer, parked, settled)
+    .addEdge(producer, parked, cell);
+  graph.emit(producer, Message.create(out, 0));
+  await context({ graph, scheduler: parallel() }).run();
+  assert.deepEqual(tracer.published, [
+    [producer, out.id, 0],
+    [producer, out.id, 1],
+    [producer, settled.id, 2],
+  ]);
+});

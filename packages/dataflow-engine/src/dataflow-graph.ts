@@ -759,6 +759,12 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
     }
   }
 
+  /** Report one queued message to every tracer, isolated like any other observation. */
+  #published(from: NodeId, edge: EdgeId, payload: unknown): void {
+    for (const tracer of this.tracers)
+      this.#observe(() => tracer.publish?.(this, from, edge, payload));
+  }
+
   /** Open every handle independently; only successful opens receive subsequent callbacks. */
   #fanOut<H, R>(handles: readonly H[], open: (handle: H) => R): R[] {
     const opened: R[] = [];
@@ -1010,7 +1016,7 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
 
   /**
    * Push `message.payload` onto the outbound message edge of `fromId` carrying `message.id`, then
-   * report it to the edge's `probe`, if any.
+   * report it to every tracer's `publish` and to the edge's `probe`, if any.
    *
    * Only enqueues: it does not drive the graph, consume inputs, complete `fromId`, or resolve a
    * value edge. The next availability/read decision observes the queued payload.
@@ -1022,6 +1028,7 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
     const edge = this.messageEdge(fromId, message);
     edge.transport.left.push(message.payload);
     this.#version++;
+    this.#published(fromId, edge.id, message.payload);
     const probe = edge.probe;
     if (probe !== undefined) this.#observe(() => probe(message.payload));
   }
@@ -1098,6 +1105,7 @@ export class DataflowGraph<S, N extends TSchema, T, EH> implements Pretty {
         if (!edge.onReturn) continue;
         // This FIFO's schema admitted the product in the validation pass.
         edge.transport.left.push(value as Static<N>);
+        this.#published(nodeId, edge.id, value);
       } else {
         edge.transport = E.right(O.some(value));
         if (link.toId === nodeId) this.#rearm(node);

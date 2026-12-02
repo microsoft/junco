@@ -1,6 +1,6 @@
 import type { TSchema } from "typebox";
 import type { DataflowGraph } from "./dataflow-graph.js";
-import type { NodeId } from "./identity.js";
+import type { EdgeId, NodeId } from "./identity.js";
 import type { FinalMessages, Message, ParentView } from "./node.js";
 
 /** One external process a node ran; `at` is the runner's ISO capture time. */
@@ -55,6 +55,17 @@ export interface DataflowTracer {
     graph: DataflowGraph<S, N, T, EH>,
     node: NodeId,
     event: DataflowProcessEvent,
+  ): void;
+  /**
+   * `payload` was queued on `from`'s outbound message edge `edge`: by a yielded or final batch, an
+   * `emit`, a handled failure's batch, or a successful return on a return-message edge. Value cells
+   * and a sink's outbox are not reported. Observe synchronously; snapshot anything retained.
+   */
+  publish?<S, N extends TSchema, T, EH>(
+    graph: DataflowGraph<S, N, T, EH>,
+    from: NodeId,
+    edge: EdgeId,
+    payload: unknown,
   ): void;
 }
 
