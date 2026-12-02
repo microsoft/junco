@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { fitDirection, type Size, validSize } from "../graph-fit.ts";
 import { latestRoot, type State } from "../state.ts";
 
 export type NodeRef = { graph: number; node: string };
@@ -92,69 +91,33 @@ export function GraphView({
     body: string;
     result: SVGSVGElement | string;
   }>();
+  // Sources at the top, sinks at the bottom, whatever the panel's shape; the SVG scales to fit it.
   useEffect(() => {
-    const mount = ref.current;
-    if (root === undefined || !mount) return;
+    if (root === undefined) return;
     let cancelled = false;
-    let panel: Size;
-    let started = false;
-    let selected: SVGSVGElement | undefined;
-    type Drawings = Partial<Record<"LR" | "TB", SVGSVGElement>>;
-    let drawings: Drawings | undefined;
-
-    const choose = (cached: Drawings) => {
-      const direction = fitDirection(
-        panel,
-        cached.LR?.viewBox.baseVal,
-        cached.TB?.viewBox.baseVal,
-      );
-      const svg = direction && cached[direction];
-      if (svg && svg !== selected) {
-        selected = svg;
-        setSelection({ root, body, result: svg });
-      }
-    };
-
     const render = async () => {
-      const candidates: Drawings = {};
-      let firstError: string | undefined;
-      for (const direction of ["LR", "TB"] as const) {
-        try {
-          const { svg } = await mermaid.render(
-            `junco-graph-${++renders}`,
-            `flowchart ${direction}\n${body}`,
-          );
-          if (cancelled || ref.current !== mount) return;
-          const container = document.createElement("div");
-          container.innerHTML = svg;
-          const drawing = container.querySelector("svg");
-          if (drawing && validSize(drawing.viewBox.baseVal))
-            candidates[direction] = drawing;
-          else firstError ??= "Mermaid returned no usable SVG viewBox";
-        } catch (error) {
-          if (cancelled || ref.current !== mount) return;
-          firstError ??= String(error);
-        }
+      let result: SVGSVGElement | string;
+      try {
+        const { svg } = await mermaid.render(
+          `junco-graph-${++renders}`,
+          `flowchart TB\n${body}`,
+        );
+        const container = document.createElement("div");
+        container.innerHTML = svg;
+        const drawing = container.querySelector("svg");
+        const { width = 0, height = 0 } = drawing?.viewBox.baseVal ?? {};
+        result =
+          drawing && width > 0 && height > 0
+            ? drawing
+            : "Mermaid returned no usable SVG viewBox";
+      } catch (error) {
+        result = String(error);
       }
-      drawings = candidates;
-      if (candidates.LR || candidates.TB) choose(candidates);
-      else if (firstError !== undefined)
-        setSelection({ root, body, result: firstError });
+      if (!cancelled) setSelection({ root, body, result });
     };
-
-    const observer = new ResizeObserver(([entry]) => {
-      if (!entry || cancelled) return;
-      panel = entry.contentRect;
-      if (drawings) choose(drawings);
-      else if (!started && validSize(panel)) {
-        started = true;
-        void render();
-      }
-    });
-    observer.observe(mount);
+    void render();
     return () => {
       cancelled = true;
-      observer.disconnect();
     };
   }, [root, body]);
 

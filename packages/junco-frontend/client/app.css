@@ -43,16 +43,66 @@ header h1 {
   font-weight: 600;
   color: var(--accent);
 }
+/* Columns and rows come from App's layout: panel, 8px splitter, panel. */
 .grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: 1fr 1fr;
-  gap: 8px;
   padding: 8px;
   min-height: 0;
 }
+.splitter[aria-orientation="horizontal"],
 .tasks-panel {
   grid-column: 1 / -1;
+}
+.splitter {
+  position: relative;
+  touch-action: none;
+  outline: none;
+}
+.splitter[aria-orientation="vertical"] {
+  cursor: col-resize;
+}
+.splitter[aria-orientation="horizontal"] {
+  cursor: row-resize;
+}
+/* A short grip at rest; the whole boundary lights up while it can be or is being moved. */
+.splitter::after {
+  content: "";
+  position: absolute;
+  border-radius: 2px;
+  background: var(--border);
+}
+.splitter[aria-orientation="vertical"]::after {
+  top: calc(50% - 16px);
+  left: 2px;
+  width: 4px;
+  height: 32px;
+}
+.splitter[aria-orientation="horizontal"]::after {
+  top: 2px;
+  left: calc(50% - 16px);
+  width: 32px;
+  height: 4px;
+}
+.splitter:hover::after,
+.splitter:active::after,
+.splitter:focus-visible::after {
+  background: var(--accent);
+}
+.splitter[aria-orientation="vertical"]:is(
+  :hover,
+  :active,
+  :focus-visible
+)::after {
+  top: 0;
+  height: 100%;
+}
+.splitter[aria-orientation="horizontal"]:is(
+  :hover,
+  :active,
+  :focus-visible
+)::after {
+  left: 0;
+  width: 100%;
 }
 .panel {
   min-height: 0;
@@ -65,12 +115,16 @@ header h1 {
 .muted {
   color: var(--muted);
 }
-.graph-panel {
+.graph-panel,
+.trace-panel,
+.tasks-panel {
   display: flex;
   flex-direction: column;
 }
 .graph-panel > h2,
-.graph-panel > .muted {
+.graph-panel > .muted,
+.trace-panel > h2,
+.tasks-panel > h2 {
   flex: none;
 }
 .graph-viewport {
@@ -181,26 +235,9 @@ th {
   color: var(--muted);
   font-weight: 600;
 }
-.board {
-  display: grid;
-  gap: 6px;
-  align-items: start;
-}
-.board-head,
-.board-row {
-  padding: 4px;
-  font-weight: 600;
-  color: var(--muted);
-  word-break: break-all;
-}
-.board-cell {
-  min-height: 2.5em;
-  padding: 4px;
-  border: 1px dashed var(--border);
-  border-radius: 6px;
-}
 .card {
   --status: var(--muted);
+  flex: none;
   display: block;
   width: 100%;
   padding: 6px 8px;
@@ -225,20 +262,163 @@ g[data-node-anchor]:focus-visible {
   border-color: var(--accent);
   border-left-color: var(--status);
 }
-.card b {
-  display: block;
+.trace,
+.board {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.trace {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+}
+.trace-row {
+  --status: var(--muted);
+  display: flex;
+  gap: 6px;
+}
+.trace-row[data-tone="running"] {
+  --status: var(--warn);
+}
+.trace-row[data-tone="waiting"] {
+  --status: var(--info);
+}
+.trace-row[data-tone="ok"] {
+  --status: var(--ok);
+}
+.trace-row[data-tone="error"] {
+  --status: var(--err);
+}
+.trace-lanes {
+  position: relative;
+  flex: none;
+}
+.trace-lanes > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.trace-lanes line {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+.trace-mark {
+  fill: var(--status);
+}
+rect.trace-mark {
+  fill: var(--panel);
+  stroke: var(--status);
+  stroke-width: 1.5;
+}
+.trace-row[data-tone="running"] .trace-mark {
+  animation: trace-pulse 1.6s ease-in-out infinite;
+}
+@keyframes trace-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trace-row .trace-mark {
+    animation: none;
+  }
+}
+.trace-body {
+  flex: 1 0 11em;
+  min-width: 0;
+  padding: 1px 0 7px;
+}
+.trace-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.trace-name {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+code.trace-name {
+  font:
+    12px / 1.4 ui-monospace,
+    monospace;
+}
+.trace-status {
+  flex: none;
   font-size: 11px;
-  text-transform: uppercase;
   color: var(--status);
+}
+.trace-meta {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.board-column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 6px 6px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+.board-column > h3 {
+  flex: none;
+  margin: 6px 2px;
+  font-size: 12px;
+}
+.board-cards {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow: auto;
+}
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.card b {
+  font-size: 12px;
+  color: var(--status);
+  overflow-wrap: anywhere;
+}
+.card time,
+.card-route {
+  font-size: 11px;
+  color: var(--muted);
+}
+.card time {
+  flex: none;
+}
+.card-route,
+.card-summary {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.card.done {
+  --status: var(--ok);
+}
+.card.failed {
+  --status: var(--err);
 }
 .card.running {
   --status: var(--warn);
 }
 .card.waiting {
   --status: var(--info);
-}
-.card.error {
-  --status: var(--err);
 }
 .callout {
   position: fixed;

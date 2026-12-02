@@ -111,6 +111,13 @@ test("a run's topology, activations and steps are served in order", async () => 
     if (yielded?.kind !== "step" || yielded.outcome !== "yield")
       throw new Error("a never yielded");
     expect(yielded.messages[0]?.payload).toMatchObject({ taskId: "T1" });
+    const published = log.find((event) => event.kind === "publish");
+    expect(published).toMatchObject({
+      node: "a",
+      edge: "e",
+      payload: { taskId: "T1" },
+    });
+    expect(published?.seq).toBeLessThan(yielded.seq);
     const delivered = log.find(
       (event) =>
         event.kind === "activation" &&

@@ -6,6 +6,8 @@ Junco is a multi-agent system for policy-validated software engineering at scale
 
 ## How to use
 
+![Junco Monitor during a workflow run: the graph top to bottom, the scheduler trace growing beside it, and message cards moving from Waiting to Running to Done](assets/gif/junco-usage.gif)
+
 ### Prerequisites
 
 Junco runs only on Linux, on Btrfs. Install:
@@ -175,11 +177,13 @@ cd "$HOME/work/seed" && bun run /path/to/junco/examples/first/first.ts
 
 ### Junco Monitor
 
-The [web monitor](packages/junco-frontend/) shows Graph and Tool calls above a full-width Tasks board. Row labels show the last eight characters of the task ID; hover a label to see the full ID. Click a card or graph node, or focus it and press Enter or Space, to open its live details without moving the board. Escape closes the details and returns focus to the trigger.
+The [web monitor](packages/junco-frontend/) shows the Graph and the Scheduler trace above a full-width Tasks board. Drag the bars between panels to resize them, or focus a bar and use the arrow keys, Home and End; double-click a bar to restore its split. Sizes persist in the browser.
+
+The Scheduler trace lists each node activation and each command it starts, oldest at the top, one lane per thing running at once; it follows new rows while scrolled to the bottom. The Tasks board shows one card per message queued on a message edge, in Waiting until its recipient reads it, Running while that activation is open, and Done after it ends (red when it failed). Click a card or graph node, or focus it and press Enter or Space, to open its live details without moving the board. Escape closes the details and returns focus to the trigger.
 
 In node details, **Conversation** lists recorded messages oldest first, separate from tool and graph **Activity**. Each message expands or collapses independently. Long messages open as a list of parts: expand only the passages you want to read. **Event metadata** keeps the lane, sequence number, and other fields beside their message.
 
-The Graph panel fits the whole diagram below the run label. It chooses left-to-right or top-to-bottom, whichever makes the labels larger in the available space, and updates that choice when the panel resizes.
+The Graph panel fits the whole diagram below the run label, sources at the top and sinks at the bottom.
 
 Graphs have no execution observers by default. To keep a queryable log beside the live Monitor, open a `SqliteTracer` from `junco-frontend-sqlite` and pass `tracers: [frontend, store]`. Close both after the graph. The SQLite file appends each session and can be read while the workflow runs:
 

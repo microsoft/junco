@@ -1,57 +1,79 @@
-import { Fragment } from "react";
-import { type Card, cardId } from "../state.ts";
+import { memo } from "react";
+import { type Card, type CardStatus, elapsed } from "../state.ts";
 
-/** Rows are task ids, columns node ids; the board only mirrors the run, so cards are plain buttons. */
-export function TaskBoard({
+const COLUMNS: readonly { status: CardStatus; title: string }[] = [
+  { status: "waiting", title: "Waiting" },
+  { status: "running", title: "Running" },
+  { status: "done", title: "Done" },
+];
+/** Done cards rendered; older ones stay in state. */
+const MAX_DONE = 200;
+
+/** One card per message, in the column of its status; the board only mirrors the run, so cards are plain buttons. */
+export const TaskBoard = memo(function TaskBoard({
   cards,
   onSelect,
 }: {
-  cards: Record<string, Card>;
-  onSelect: (id: string) => void;
+  cards: readonly Card[];
+  onSelect: (id: number) => void;
 }) {
-  const list = Object.values(cards);
-  if (list.length === 0) return <p className="muted">No tasks yet</p>;
-  const columns = [...new Set(list.map((card) => card.node))].sort();
-  const rows = [...new Set(list.map((card) => card.taskId))].sort();
+  if (cards.length === 0) return <p className="muted">No messages yet</p>;
+  const columns: Record<CardStatus, Card[]> = {
+    waiting: [],
+    running: [],
+    done: [],
+  };
+  for (const card of cards) columns[card.status].push(card);
+  // Waiting and Running keep queue order; Done lists the latest completion first.
+  columns.done.sort((a, b) => (b.endedAt ?? "").localeCompare(a.endedAt ?? ""));
   return (
-    <div
-      className="board"
-      style={{
-        gridTemplateColumns: `max-content repeat(${columns.length}, minmax(14em, 1fr))`,
-      }}
-    >
-      <div />
-      {columns.map((node) => (
-        <div key={node} className="board-head">
-          {node}
-        </div>
-      ))}
-      {rows.map((taskId) => (
-        <Fragment key={taskId}>
-          <div className="board-row" title={taskId}>
-            {taskId.slice(-8)}
-          </div>
-          {columns.map((node) => {
-            const card = cards[cardId(taskId, node)];
-            return (
-              <div key={node} className="board-cell">
-                {card && (
+    <div className="board">
+      {COLUMNS.map(({ status, title }) => {
+        const all = columns[status];
+        const shown = status === "done" ? all.slice(0, MAX_DONE) : all;
+        return (
+          <section key={status} className="board-column" aria-label={title}>
+            <h3>
+              {title} <span className="muted">{all.length}</span>
+            </h3>
+            <div className="board-cards">
+              {shown.map((card) => {
+                const at = card.endedAt ?? card.startedAt ?? card.queuedAt;
+                return (
                   <button
+                    key={card.id}
                     type="button"
-                    className={`card ${card.status}`}
+                    className={`card ${card.failed ? "failed" : card.status}`}
                     data-card-id={card.id}
                     aria-haspopup="dialog"
                     onClick={() => onSelect(card.id)}
                   >
-                    <b>{card.status}</b>
-                    {card.summary}
+                    <span className="card-head">
+                      <b>{card.edge}</b>
+                      <time dateTime={at}>
+                        {at?.slice(11, 19)}
+                        {card.startedAt !== undefined &&
+                          card.endedAt !== undefined &&
+                          ` · ${elapsed(card.startedAt, card.endedAt)}`}
+                        {card.failed && " · failed"}
+                      </time>
+                    </span>
+                    <span className="card-route">
+                      {card.from ?? "?"} → {card.to}
+                    </span>
+                    <span className="card-summary">{card.summary}</span>
                   </button>
-                )}
-              </div>
-            );
-          })}
-        </Fragment>
-      ))}
+                );
+              })}
+              {all.length > shown.length && (
+                <p className="muted">
+                  {all.length - shown.length} older not shown
+                </p>
+              )}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
-}
+});

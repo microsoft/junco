@@ -6,6 +6,7 @@ import {
   type DataflowRunTrace,
   type DataflowStepTrace,
   type DataflowTracer,
+  type EdgeIdType,
   FinalMessages,
   type Message,
   type NodeIdType,
@@ -60,6 +61,21 @@ export abstract class FrontendRecorder implements DataflowTracer {
       { kind: "process", graph: serialOf(graph), node: String(node), ...rest },
       at,
     );
+  }
+
+  publish<S, N extends TSchema, T, EH>(
+    graph: DataflowGraph<S, N, T, EH>,
+    from: NodeIdType,
+    edge: EdgeIdType,
+    payload: unknown,
+  ): void {
+    this.#push({
+      kind: "publish",
+      graph: serialOf(graph),
+      node: String(from),
+      edge: String(edge),
+      payload: capture(payload),
+    });
   }
 
   startRun<S, N extends TSchema, T, EH>(

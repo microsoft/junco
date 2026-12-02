@@ -56,6 +56,14 @@ export type FrontendEventBody =
     }
   | { kind: "run"; graph: number; run: number; phase: "fail"; error: unknown }
   | {
+      /** `payload` was queued on `node`'s outbound message edge `edge`. */
+      kind: "publish";
+      graph: number;
+      node: string;
+      edge: string;
+      payload: unknown;
+    }
+  | {
       kind: "activation";
       graph: number;
       run: number;

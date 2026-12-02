@@ -8,17 +8,6 @@ export type GraphInfo = {
   links: Link[];
   run?: { run: number; phase: "start" | "end" | "fail" };
 };
-export type ToolCall = {
-  key: string;
-  graph: number;
-  node: string;
-  toolName: string;
-  startedAt: string;
-  args: unknown;
-  endedAt?: string;
-  result?: unknown;
-  isError?: boolean;
-};
 export type ProcessInfo = {
   key: string;
   graph: number;
@@ -63,31 +52,75 @@ export type TaskPayload = {
   deps: string[];
   history: { node: string; desc: string; handoff: string }[];
 };
-/** How busy a task's holder is; a task leaves a holder that returns. */
-export type CardStatus = "queued" | "running" | "waiting" | "error";
-/** One task at one node: a kanban card. */
+/** Queued for its recipient, read by the recipient's open activation, or consumed by an ended one. */
+export type CardStatus = "waiting" | "running" | "done";
+/** One message on a message edge: a kanban card. */
 export type Card = {
-  id: string;
+  /** Its index in `State.cards`. */
+  id: number;
   graph: number;
-  taskId: string;
-  node: string;
+  edge: string;
+  /** The publishing node; absent only for a delivery on a link the client never saw. */
+  from?: string;
+  to: string;
   status: CardStatus;
-  task: TaskPayload;
+  /** The activation that read it threw. */
+  failed: boolean;
+  payload: unknown;
   summary: string;
+  /** ISO times of its publication, its delivery, and the end of the activation that read it. */
+  queuedAt?: string;
+  startedAt?: string;
+  endedAt?: string;
 };
+export type EdgeCount = { edge: string; count: number };
+/** One row of the scheduler trace; `State.trace` is in start order. */
+export type TraceRow = {
+  /** `seq` of the event that started it. */
+  seq: number;
+  graph: number;
+  node: string;
+  at: string;
+  /** The lowest lane free when it started; held until `endedAt`. */
+  lane: number;
+  /** Lanes other rows held when it started, ascending. */
+  rails: readonly number[];
+  endedAt?: string;
+} & (
+  | {
+      kind: "activation";
+      phase: "prime" | "resume";
+      /** Messages read per inbound edge, and published per outbound edge while it was open. */
+      reads: readonly EdgeCount[];
+      sends: readonly EdgeCount[];
+      outcome?: "yield" | "final" | "return" | "error";
+    }
+  | {
+      kind: "process";
+      label: string;
+      /** Lane of the node's activation open when the command started. */
+      parent?: number;
+      outcome?: ProcessInfo["outcome"];
+      exitCode?: number | null;
+    }
+);
 export type State = {
   graphs: Record<number, GraphInfo>;
-  tools: ToolCall[];
   processes: Record<string, ProcessInfo>;
-  cards: Record<string, Card>;
+  cards: readonly Card[];
+  trace: readonly TraceRow[];
+  /** Trace index of each open row, by `a|graph|node` (activation) or `p|graph|node|process` (command). */
+  open: Record<string, number>;
   log: FrontendEvent[];
 };
+type Lanes = Pick<State, "trace" | "open">;
 
 export const EMPTY: State = {
   graphs: {},
-  tools: [],
   processes: {},
-  cards: {},
+  cards: [],
+  trace: [],
+  open: {},
   log: [],
 };
 
@@ -127,9 +160,52 @@ export const isTask = (p: unknown): p is TaskPayload =>
   "history" in p &&
   Array.isArray(p.history);
 
-/** The key of the card of task `taskId` at node `node`. */
-export const cardId = (taskId: string, node: string): string =>
-  `${taskId}@${node}`;
+/** A command's state as shown: `running`, `exit 0`, or how it failed. */
+export function processStatus(
+  info: Pick<ProcessInfo, "endedAt" | "outcome" | "exitCode">,
+): { tone: "running" | "ok" | "error"; text: string } {
+  if (info.endedAt === undefined) return { tone: "running", text: "running" };
+  if (info.outcome === "exit" && info.exitCode === 0)
+    return { tone: "ok", text: "exit 0" };
+  return {
+    tone: "error",
+    text:
+      info.outcome === "exit" ? `exit ${info.exitCode}` : (info.outcome ?? ""),
+  };
+}
+
+/** The span between two ISO times: `412ms`, `6.3s`, `12m 52s`, `1h 04m`. */
+export function elapsed(from: string, to: string): string {
+  const ms = Date.parse(to) - Date.parse(from);
+  if (ms < 1000) return `${ms}ms`;
+  const s = ms / 1000;
+  if (s < 60) return `${s.toFixed(1)}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${Math.floor(s % 60)}s`;
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+}
+
+/** A command label without its `env` wrapper, option flags and directories: `python cohorts.py prepare`. */
+export function commandName(label: string): string {
+  const words = label.split(/\s+/).filter(Boolean);
+  let start = 0;
+  if (/(^|\/)env$/.test(words[0] ?? "")) {
+    start = 1;
+    for (let word = words[start]; word !== undefined; word = words[start]) {
+      if (word === "-C" || word === "-u") start += 2;
+      else if (word.startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(word))
+        start += 1;
+      else break;
+    }
+  }
+  const name = words
+    .slice(start)
+    .filter((word) => !word.startsWith("-"))
+    .map((word) => word.slice(word.lastIndexOf("/") + 1))
+    .filter(Boolean)
+    .join(" ");
+  return name || label;
+}
 
 function withLive(
   graphs: State["graphs"],
@@ -149,39 +225,93 @@ function withLive(
   };
 }
 
-/** Move matching cards at this holder to `to`, or remove them if it has finished. */
-function moveCards(
-  cards: State["cards"],
-  graph: number,
-  node: string,
-  from: readonly CardStatus[],
-  to?: CardStatus,
-): State["cards"] {
-  let next = cards;
-  for (const card of Object.values(cards))
-    if (
-      card.graph === graph &&
-      card.node === node &&
-      from.includes(card.status)
-    ) {
-      if (next === cards) next = { ...cards };
-      if (to === undefined) delete next[card.id];
-      else next[card.id] = { ...card, status: to };
-    }
-  return next;
+const summaryOf = (payload: unknown): string => {
+  const text = isTask(payload)
+    ? `${payload.kind}: ${payload.text}`
+    : typeof payload === "string"
+      ? payload
+      : JSON.stringify(payload);
+  return text.length > 120 ? `${text.slice(0, 120)}…` : text;
+};
+
+const freeLane = (held: readonly number[]): number => {
+  let lane = 0;
+  while (held.includes(lane)) lane++;
+  return lane;
+};
+
+const heldLanes = ({ trace, open }: Lanes): number[] =>
+  Object.values(open)
+    .flatMap((index) => trace[index]?.lane ?? [])
+    .sort((a, b) => a - b);
+
+/** `counts` with one more message on `edge`. */
+const tally = (counts: readonly EdgeCount[], edge: string): EdgeCount[] =>
+  counts.some((entry) => entry.edge === edge)
+    ? counts.map((entry) =>
+        entry.edge === edge ? { edge, count: entry.count + 1 } : entry,
+      )
+    : [...counts, { edge, count: 1 }];
+
+/** End the open row `key`; always a fresh two-field object, safe to spread into a `State`. */
+function endRow(
+  { trace, open }: Lanes,
+  key: string,
+  end: (row: TraceRow) => TraceRow,
+): Lanes {
+  const index = open[key];
+  if (index === undefined) return { trace, open };
+  return {
+    trace: trace.map((row, i) => (i === index ? end(row) : row)),
+    open: Object.fromEntries(
+      Object.entries(open).filter(([other]) => other !== key),
+    ),
+  };
 }
 
-function upsertCard(
-  cards: State["cards"],
-  graph: number,
-  node: string,
-  task: TaskPayload,
-  status: CardStatus,
-): State["cards"] {
-  const { taskId } = task;
-  const id = cardId(taskId, node);
-  const summary = `${task.kind}: ${task.text.slice(0, 120)}`;
-  return { ...cards, [id]: { id, graph, taskId, node, status, task, summary } };
+/** Cards after an activation's reads: each edge's oldest waiting cards start, first in first out; a delivery with no waiting card gets one. */
+function startCards(
+  state: State,
+  { graph, node, at, messages }: Extract<FrontendEvent, { kind: "activation" }>,
+): readonly Card[] {
+  if (messages.length === 0) return state.cards;
+  // shortcut: every activation and step scans all cards, done ones included; index the live ones when runs reach ~100k messages
+  const cards = [...state.cards];
+  for (const { edge, payloads } of messages) {
+    let next = 0;
+    for (const payload of payloads) {
+      while (next < cards.length) {
+        const card = cards[next];
+        if (
+          card?.status === "waiting" &&
+          card.graph === graph &&
+          card.to === node &&
+          card.edge === edge
+        )
+          break;
+        next++;
+      }
+      const waiting = cards[next];
+      if (waiting !== undefined)
+        cards[next++] = { ...waiting, status: "running", startedAt: at };
+      else
+        cards.push({
+          id: cards.length,
+          graph,
+          edge,
+          from: state.graphs[graph]?.links.find(
+            (link) => link.to === node && link.id === edge,
+          )?.from,
+          to: node,
+          status: "running",
+          failed: false,
+          payload,
+          summary: summaryOf(payload),
+          startedAt: at,
+        });
+    }
+  }
+  return cards;
 }
 
 /** Fold one server event into the client state; never mutates `state`. */
@@ -212,121 +342,102 @@ export function reduce(state: State, event: FrontendEvent): State {
         graphs: { ...state.graphs, [event.graph]: { ...info, run } },
       };
     }
+    case "publish": {
+      const { graph, node, edge, payload } = event;
+      const to = state.graphs[graph]?.links.find(
+        (link) => link.from === node && link.id === edge,
+      )?.to;
+      const index = state.open[`a|${graph}|${node}`];
+      return {
+        ...base,
+        cards:
+          to === undefined
+            ? state.cards
+            : [
+                ...state.cards,
+                {
+                  id: state.cards.length,
+                  graph,
+                  edge,
+                  from: node,
+                  to,
+                  status: "waiting",
+                  failed: false,
+                  payload,
+                  summary: summaryOf(payload),
+                  queuedAt: event.at,
+                },
+              ],
+        trace:
+          index === undefined
+            ? state.trace
+            : state.trace.map(
+                (row, i): TraceRow =>
+                  i === index && row.kind === "activation"
+                    ? { ...row, sends: tally(row.sends, edge) }
+                    : row,
+              ),
+      };
+    }
     case "activation": {
       const { graph, node } = event;
-      let cards = moveCards(
-        state.cards,
-        graph,
-        node,
-        ["waiting", "queued"],
-        "running",
-      );
-      for (const { payloads } of event.messages)
-        for (const payload of payloads)
-          if (isTask(payload))
-            cards = upsertCard(cards, graph, node, payload, "running");
+      const rails = heldLanes(state);
       return {
         ...base,
         graphs: withLive(state.graphs, graph, node, "running"),
-        cards,
+        cards: startCards(state, event),
+        trace: [
+          ...state.trace,
+          {
+            kind: "activation",
+            seq: event.seq,
+            graph,
+            node,
+            at: event.at,
+            lane: freeLane(rails),
+            rails,
+            phase: event.phase,
+            reads: event.messages.map(({ edge, payloads }) => ({
+              edge,
+              count: payloads.length,
+            })),
+            sends: [],
+          },
+        ],
+        open: { ...state.open, [`a|${graph}|${node}`]: state.trace.length },
       };
     }
     case "step": {
-      const { graph, node } = event;
-      if (event.outcome === "error")
-        return {
-          ...base,
-          graphs: withLive(state.graphs, graph, node, "error"),
-          cards: moveCards(state.cards, graph, node, ["running"], "error"),
-        };
-      const waiting = event.outcome === "yield";
-      let cards = moveCards(
-        state.cards,
-        graph,
-        node,
-        ["running"],
-        waiting ? "waiting" : undefined,
-      );
-      const links = state.graphs[graph]?.links ?? [];
-      const messages = event.outcome === "return" ? [] : event.messages;
-      for (const { edge, payload } of messages) {
-        if (!isTask(payload)) continue;
-        for (const link of links) {
-          if (link.id !== edge || link.from !== node) continue;
-          const sender = cards[cardId(payload.taskId, node)];
-          if (sender?.graph === graph && sender.status === "waiting") {
-            if (cards === state.cards) cards = { ...cards };
-            delete cards[sender.id];
-          }
-          const holder = cards[cardId(payload.taskId, link.to)];
-          if (
-            !holder ||
-            (holder.graph === graph &&
-              holder.status !== "running" &&
-              holder.status !== "error")
-          )
-            cards = upsertCard(cards, graph, link.to, payload, "queued");
-        }
-      }
+      const { graph, node, outcome, at } = event;
+      const failed = outcome === "error";
       return {
         ...base,
         graphs: withLive(
           state.graphs,
           graph,
           node,
-          waiting ? "waiting" : "done",
+          failed ? "error" : outcome === "yield" ? "waiting" : "done",
         ),
-        cards,
-      };
-    }
-    case "tool": {
-      const key = `${event.graph}|${event.node}|${event.toolCallId}`;
-      if (event.phase === "start") {
-        const { graph, node, toolName, args } = event;
-        return {
-          ...base,
-          tools: [
-            ...state.tools,
-            { key, graph, node, toolName, startedAt: event.at, args },
-          ],
-        };
-      }
-      const ended = {
-        endedAt: event.at,
-        result: event.result,
-        isError: event.isError,
-      };
-      const index = state.tools.findIndex(
-        (call) => call.key === key && call.endedAt === undefined,
-      );
-      if (index === -1) {
-        const { graph, node, toolName } = event;
-        return {
-          ...base,
-          tools: [
-            ...state.tools,
-            {
-              key,
-              graph,
-              node,
-              toolName,
-              startedAt: event.at,
-              args: undefined,
-              ...ended,
-            },
-          ],
-        };
-      }
-      return {
-        ...base,
-        tools: state.tools.map((call, i) =>
-          i === index ? { ...call, ...ended } : call,
+        cards: state.cards.map(
+          (card): Card =>
+            card.status === "running" &&
+            card.graph === graph &&
+            card.to === node
+              ? { ...card, status: "done", failed, endedAt: at }
+              : card,
+        ),
+        ...endRow(
+          state,
+          `a|${graph}|${node}`,
+          (row): TraceRow =>
+            row.kind === "activation" ? { ...row, endedAt: at, outcome } : row,
         ),
       };
     }
     case "process": {
       const { graph, node, process, at } = event;
       const key = `${graph}|${node}|${process}`;
+      const seen = state.processes[key] !== undefined;
       let info = state.processes[key];
       if (event.phase === "start" || info === undefined) {
         const { label, command, args, cwd, seed, stagedDir } =
@@ -367,7 +478,46 @@ export function reduce(state: State, event: FrontendEvent): State {
         const { outcome, exitCode, error } = event;
         info = { ...info, endedAt: at, outcome, exitCode, error };
       }
-      return { ...base, processes: { ...state.processes, [key]: info } };
+      let lanes: Lanes = { trace: state.trace, open: state.open };
+      if (!seen) {
+        const rails = heldLanes(state);
+        const owner = state.open[`a|${graph}|${node}`];
+        lanes = {
+          trace: [
+            ...state.trace,
+            {
+              kind: "process",
+              seq: event.seq,
+              graph,
+              node,
+              at,
+              lane: freeLane(rails),
+              rails,
+              label: info.label,
+              parent:
+                owner === undefined ? undefined : state.trace[owner]?.lane,
+            },
+          ],
+          open: { ...state.open, [`p|${key}`]: state.trace.length },
+        };
+      }
+      if (event.phase === "end") {
+        const { outcome, exitCode } = event;
+        lanes = endRow(
+          lanes,
+          `p|${key}`,
+          (row): TraceRow =>
+            row.kind === "process"
+              ? { ...row, endedAt: at, outcome, exitCode }
+              : row,
+        );
+      }
+      return {
+        ...base,
+        processes: { ...state.processes, [key]: info },
+        trace: lanes.trace,
+        open: lanes.open,
+      };
     }
     default:
       return base;

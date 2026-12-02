@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ProcessInfo, State } from "../state.ts";
+import { type ProcessInfo, processStatus, type State } from "../state.ts";
 import { ProcessTerminal } from "./ProcessTerminal.tsx";
 
 export function ProcessList({
@@ -27,6 +27,7 @@ export function ProcessList({
 
 function ProcessEntry({ info }: { info: ProcessInfo }) {
   const [open, setOpen] = useState(info.endedAt === undefined);
+  const status = processStatus(info);
   return (
     <details
       open={open}
@@ -39,15 +40,7 @@ function ProcessEntry({ info }: { info: ProcessInfo }) {
             ? `${info.label.slice(0, 159)}…`
             : info.label}
         </b>{" "}
-        {info.endedAt === undefined ? (
-          <span className="running">running</span>
-        ) : info.outcome === "exit" && info.exitCode === 0 ? (
-          <span className="ok">exit 0</span>
-        ) : (
-          <span className="error">
-            {info.outcome === "exit" ? `exit ${info.exitCode}` : info.outcome}
-          </span>
-        )}
+        <span className={status.tone}>{status.text}</span>
       </summary>
       <pre>{`cwd: ${info.cwd}
 seed: ${info.seed}
