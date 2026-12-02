@@ -17,7 +17,8 @@
   "scripts": {
     "build": "bun build ./server/index.ts --outdir ./dist/server --target node --format esm --packages external --sourcemap=external && bun run tsc -p tsconfig.json --emitDeclarationOnly && bun build ./client/index.html --outdir ./dist/client --minify",
     "typecheck": "bun run tsc -p tsconfig.typecheck.json && bun run tsc -p tsconfig.client.json",
-    "test": "bun test ./tests/*.test.ts"
+    "test": "bun test ./tests/*.test.ts",
+    "example:dummy": "bun build ./client/index.html --outdir ./dist/client --minify && bun examples/dummy.ts"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "0.99.2",

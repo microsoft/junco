@@ -8,5 +8,5 @@
     "allowImportingTsExtensions": true,
     "noUnusedLocals": true
   },
-  "include": ["server/**/*.ts", "tests/**/*.ts"]
+  "include": ["server/**/*.ts", "tests/**/*.ts", "examples/**/*.ts"]
 }
