@@ -36,7 +36,7 @@ function MessageBody({ text }: { text: string }) {
           ? paragraph + 2
           : window.lastIndexOf("\n") + 1 || window.lastIndexOf(" ") + 1;
       if (cut) end = start + cut;
-      else if (text.codePointAt(end - 1)! > 0xffff) end--;
+      else if ((text.codePointAt(end - 1) ?? 0) > 0xffff) end--;
     }
     const part = text.slice(start, end);
     parts.push(
