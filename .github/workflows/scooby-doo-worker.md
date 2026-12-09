@@ -25,6 +25,7 @@ tools:
     worker: true
   cli-proxy: true
   github:
+    mode: gh-proxy
     toolsets: [repos, issues, pull_requests]
     min-integrity: approved
     approval-labels: [scooby-doo]
