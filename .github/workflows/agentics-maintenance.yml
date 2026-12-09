@@ -698,7 +698,7 @@ jobs:
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
-          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":4096,\"issues\":false,\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"daily-worker\",\"scooby-doo-worker\"],\"pools\":{\"daily\":{\"concurrency\":6,\"per_account_limit\":0,\"max_attempts\":1},\"default\":{\"concurrency\":1,\"per_account_limit\":0,\"max_attempts\":1},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":2}}}"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":4096,\"issues\":false,\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"daily-worker\",\"scooby-doo-worker\"],\"pools\":{\"daily\":{\"concurrency\":9,\"per_account_limit\":0,\"max_attempts\":1},\"default\":{\"concurrency\":1,\"per_account_limit\":0,\"max_attempts\":1},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":2}}}"
         with:
           script: |
             const path = require('path');
@@ -730,8 +730,8 @@ jobs:
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
-          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":4096,\"issues\":false,\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"daily-worker\",\"scooby-doo-worker\"],\"pools\":{\"daily\":{\"concurrency\":6,\"per_account_limit\":0,\"max_attempts\":1},\"default\":{\"concurrency\":1,\"per_account_limit\":0,\"max_attempts\":1},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":2}}}"
-          GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"daily\",\"parallel\":6,\"retry\":1,\"frequency\":\"every 1h\"}"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":4096,\"issues\":false,\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"daily-worker\",\"scooby-doo-worker\"],\"pools\":{\"daily\":{\"concurrency\":9,\"per_account_limit\":0,\"max_attempts\":1},\"default\":{\"concurrency\":1,\"per_account_limit\":0,\"max_attempts\":1},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":2}}}"
+          GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"daily\",\"parallel\":9,\"retry\":1,\"frequency\":\"every 1h\"}"
         with:
           script: |
             const path = require('path');
@@ -764,7 +764,7 @@ jobs:
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
-          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":4096,\"issues\":false,\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"daily-worker\",\"scooby-doo-worker\"],\"pools\":{\"daily\":{\"concurrency\":6,\"per_account_limit\":0,\"max_attempts\":1},\"default\":{\"concurrency\":1,\"per_account_limit\":0,\"max_attempts\":1},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":2}}}"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":4096,\"issues\":false,\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"daily-worker\",\"scooby-doo-worker\"],\"pools\":{\"daily\":{\"concurrency\":9,\"per_account_limit\":0,\"max_attempts\":1},\"default\":{\"concurrency\":1,\"per_account_limit\":0,\"max_attempts\":1},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":2}}}"
           GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"default\",\"parallel\":1,\"retry\":1,\"frequency\":\"every 1h\"}"
         with:
           script: |
@@ -798,7 +798,7 @@ jobs:
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_AW_WORKFLOW_ID: "agentics-maintenance"
-          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":4096,\"issues\":false,\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"daily-worker\",\"scooby-doo-worker\"],\"pools\":{\"daily\":{\"concurrency\":6,\"per_account_limit\":0,\"max_attempts\":1},\"default\":{\"concurrency\":1,\"per_account_limit\":0,\"max_attempts\":1},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":2}}}"
+          GH_AW_WORK_QUEUE_POLICY: "{\"version\":5,\"pending_limit\":4096,\"issues\":false,\"effect_scope\":\"${{ github.repository }}\",\"workers\":[\"daily-worker\",\"scooby-doo-worker\"],\"pools\":{\"daily\":{\"concurrency\":9,\"per_account_limit\":0,\"max_attempts\":1},\"default\":{\"concurrency\":1,\"per_account_limit\":0,\"max_attempts\":1},\"scooby-doo\":{\"concurrency\":3,\"per_account_limit\":0,\"max_attempts\":2}}}"
           GH_AW_WORK_QUEUE_DISPATCHER: "{\"pool\":\"scooby-doo\",\"parallel\":3,\"retry\":2,\"frequency\":\"every 1h\"}"
         with:
           script: |

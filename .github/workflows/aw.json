@@ -1,7 +1,7 @@
 {
   "work_queue": {
     "pools": {
-      "daily": { "concurrency": 6 },
+      "daily": { "concurrency": 9 },
       "scooby-doo": { "concurrency": 3, "retry": { "max_attempts": 2 } }
     }
   }
