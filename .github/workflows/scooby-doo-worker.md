@@ -46,6 +46,10 @@ safe-outputs:
     target: "*"
     create-if-missing: true
   noop:
+pre-agent-steps:
+  # The agent sandbox PATH adds only $RUNNER_TOOL_CACHE/**/bin, not setup-bun's ~/.bun/bin.
+  - name: Expose bun to the agent sandbox
+    run: install -D "$(command -v bun)" "$RUNNER_TOOL_CACHE/bun/1.4.2/x64/bin/bun"
 timeout-minutes: 60
 strict: true
 ---
