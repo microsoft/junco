@@ -34,8 +34,10 @@ tools:
   edit:
 safe-outputs:
   create-pull-request:
-    title-prefix: "[scooby-doo] "
+    title-prefix: "[PR] "
     labels: [scooby-doo]
+    # Actions may not open PRs here; the fallback issue must not re-enter the scooby-doo queue.
+    fallback-labels: [scooby-doo-pr]
     draft: true
   add-comment:
     max: 1
@@ -56,7 +58,7 @@ strict: true
 
 # Scooby Doo Worker
 
-Resolve the one issue in your work-queue Claim and open a draft pull request for it. The `scooby-doo` label and the `[scooby-doo] ` title prefix are added to the pull request automatically.
+Resolve the one issue in your work-queue Claim and open a draft pull request for it. The `[PR] ` title prefix and labels are added automatically. If the repository does not allow GitHub Actions to open pull requests, the fix branch is pushed and filed as an issue labelled `scooby-doo-pr` instead; call `create_pull_request` the same way either way.
 
 ## Claim
 

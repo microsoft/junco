@@ -78,7 +78,7 @@ For each of the workflows `CI`, `Junco Policy CI` and `Marsh CI`, find its most 
 
 ### open-issues
 
-List open issues (not pull requests) that lack the `scooby-doo` label, oldest first. Add `scooby-doo` with `add_labels` to each issue that states a concrete, reproducible problem or a well-scoped change in this repository, fits in one pull request, and carries none of `wontfix`, `duplicate`, `invalid`, `question`, `scooby-doo-blocked`. Leave the others unlabelled. At most ten per run. Create no issues in this task.
+List open issues (not pull requests) that lack the `scooby-doo` label, oldest first. Add `scooby-doo` with `add_labels` to each issue that states a concrete, reproducible problem or a well-scoped change in this repository, fits in one pull request, and carries none of `wontfix`, `duplicate`, `invalid`, `question`, `scooby-doo-blocked`, `scooby-doo-pr`, `agentic-workflows`. Leave the others unlabelled. At most ten per run. Create no issues in this task.
 
 ### repo-health
 
