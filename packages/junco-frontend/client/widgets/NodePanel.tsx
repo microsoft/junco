@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FrontendEvent } from "../../server/events.ts";
-import type { State } from "../state.ts";
+import { type State, truncate } from "../state.ts";
 import { ProcessList } from "./ProcessList.tsx";
 
 const MAX_ROWS = 200;
@@ -19,9 +19,6 @@ const labelOf = (event: FrontendEvent): string => {
       return event.kind;
   }
 };
-
-const preview = (text: string) =>
-  text.length > 120 ? `${text.slice(0, 120)}…` : text;
 
 function MessageBody({ text }: { text: string }) {
   if (text.length <= PART_SIZE) return <p className="message-text">{text}</p>;
@@ -42,7 +39,7 @@ function MessageBody({ text }: { text: string }) {
     parts.push(
       <details className="message-part" key={start}>
         <summary>
-          Part {parts.length + 1}: <span>{preview(part.trimStart())}</span>
+          Part {parts.length + 1}: <span>{truncate(part.trimStart())}</span>
         </summary>
         <p className="message-text">{part}</p>
       </details>,
@@ -63,7 +60,7 @@ function MessageDetails({ event }: { event: MessageEvent }) {
       <summary>
         <strong>{event.role}</strong>{" "}
         <time dateTime={event.at}>{event.at.slice(11, 19)}</time>{" "}
-        <span>{preview(text)}</span>
+        <span>{truncate(text)}</span>
       </summary>
       {open && <MessageBody text={text} />}
       <details>
