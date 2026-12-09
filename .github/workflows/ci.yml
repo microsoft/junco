@@ -226,7 +226,7 @@ jobs:
           };
           const client = { api, config: { projectName: "monorepo-smoke" } };
           const tracer = new OpikTracer(client, "monorepo-smoke");
-          const graph = new DataflowGraph(Width.create(1), Width.create(1), tracer);
+          const graph = new DataflowGraph(Width.create(1), Width.create(1), [tracer]);
           const execution = context({ scheduler: parallel(), graph });
           graph.addNode({ id: NodeId.create("only"), state: undefined, trigger: TriggerRule.always(), step: async function* () { return 42; } });
           const results = await execution.run();
