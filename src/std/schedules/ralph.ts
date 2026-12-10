@@ -79,8 +79,9 @@ export function createRalphController(options: RalphOptions = {}, retries = 0) {
             throw new Error("Ralph requires one or more prompt objectives");
           return task.text;
         });
-        return objectives.length === 1
-          ? objectives[0]!
+        const [only] = objectives;
+        return objectives.length === 1 && only !== undefined
+          ? only
           : objectives.map((text, i) => `${i + 1}. ${text}`).join("\n\n");
       },
       retry(product: unknown): boolean {

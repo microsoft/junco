@@ -50,6 +50,12 @@ function topology(edges: CodeContext["edges"]): Topology | undefined {
   return undefined;
 }
 
+function requireEdge(edges: CodeContext["edges"], id: string) {
+  const edge = edges.get(id);
+  if (edge === undefined) throw new TypeError(`Memory requires edge ${id}`);
+  return edge;
+}
+
 type TextTask = Extract<Task, { readonly text: string }>;
 
 function promptTask(value: unknown, label: string): TextTask {
@@ -76,13 +82,13 @@ export function memory(options: MemoryScheduleOptions) {
       throw new TypeError(
         "Memory requires a standard memory workflow topology",
       );
-    const output = edges.get(OUTPUT)!;
-    const ack = Message.create(edges.get("ingress-ack")!, true);
+    const output = requireEdge(edges, OUTPUT);
+    const ack = Message.create(requireEdge(edges, "ingress-ack"), true);
     const node = NodeId.create(context.node);
     const queues =
       kind === "fan-out"
         ? FAN_OUT_INPUTS.map((id) => {
-            const { transport } = edges.get(id)!;
+            const { transport } = requireEdge(edges, id);
             if (!E.isLeft(transport))
               throw new TypeError(`MemoryFanOut requires message edge ${id}`);
             return transport.left;
@@ -128,7 +134,7 @@ export function memory(options: MemoryScheduleOptions) {
       try {
         if (kind === "ralph") {
           const rounds = makeRounds(label);
-          const work = edges.get(PREPARED)!;
+          const work = requireEdge(edges, PREPARED);
           const invalidAssignment =
             "MemoryRalphLoop requires one batch of non-empty prompt objectives";
           let current:
@@ -196,7 +202,7 @@ export function memory(options: MemoryScheduleOptions) {
           }
         }
         if (kind === "fan-in") {
-          const selection = edges.get("Memory~>Select")!;
+          const selection = requireEdge(edges, "Memory~>Select");
           let choices: TextTask[] = [];
           let winner: TextTask | undefined;
           while (true) {

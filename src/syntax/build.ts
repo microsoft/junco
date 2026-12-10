@@ -511,7 +511,16 @@ async function registerAgent<C>(
     node.prompt === undefined
       ? undefined
       : compilePrompt(node.prompt, id, inboundEdges(spec, id));
-  const specForNode = c.specs.get(key)!;
+  const specForNode = c.specs.get(key);
+  if (specForNode === undefined)
+    throw new graph.DataflowDefinitionError(
+      `junco-syntax: agent node "${id}" has no resolved spec`,
+    );
+  const ladder = c.parameters.ladder;
+  if (ladder === undefined)
+    throw new graph.DataflowDefinitionError(
+      "junco-syntax: a ladder is required for agent nodes",
+    );
   const init = c.agentOptions.get(key);
   const creating = createJuncoAgent(
     {
@@ -519,7 +528,7 @@ async function registerAgent<C>(
       collection: specForNode.collection ?? c.collection,
       recorder: g.recorder?.add_context(id),
     },
-    c.parameters.ladder!,
+    ladder,
     init,
   );
   if (init?.session !== undefined) c.sessions.delete(init.session);
@@ -632,7 +641,8 @@ async function buildGraph<C>(
         get recorder() {
           return g.recorder?.add_context(id);
         },
-        context: c.args.context!,
+        // `context` is optional input; code nodes receive it as supplied.
+        context: c.args.context as C,
         signal: c.args.signal,
       });
       if (!(state instanceof Deterministic)) {
@@ -726,7 +736,7 @@ function compilePrompt(
   inbound: readonly EdgeSpec[],
 ) {
   const parts = text.split(PLACEHOLDER);
-  const head = parts[0]!;
+  const head = parts[0] ?? "";
   const promptReturnEdges = new Set<string>();
   if (parts.length === 1) return { prompt: head, promptReturnEdges };
   const substitutions: {
@@ -735,7 +745,7 @@ function compilePrompt(
     tail: string;
   }[] = [];
   for (let i = 1; i < parts.length; i += 2) {
-    const id = parts[i]!;
+    const id = parts[i] ?? "";
     const edge = inbound.find((candidate) => edgeId(candidate) === id);
     if (!edge || (edge.kind === "message" && edge.on !== "return"))
       throw new graph.DataflowDefinitionError(
@@ -746,7 +756,7 @@ function compilePrompt(
     substitutions.push({
       key: graph.EdgeId.create(id),
       returned,
-      tail: parts[i + 1]!,
+      tail: parts[i + 1] ?? "",
     });
   }
   const prompt = (inputs: graph.ParentView<TSchema, unknown>): string => {

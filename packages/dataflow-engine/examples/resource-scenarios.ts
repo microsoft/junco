@@ -143,7 +143,8 @@ export async function runTokenRace(
     join: 0,
   };
   const inner = choose<void, typeof StringSchema, string, never>({
-    rank: (_snapshot, a, b) => tokenEstimate[a]! - tokenEstimate[b]!,
+    rank: (_snapshot, a, b) =>
+      (tokenEstimate[a] ?? 0) - (tokenEstimate[b] ?? 0),
     width: () => 1,
   });
   const scheduler: Scheduler<void, typeof StringSchema, string, never> = async (
