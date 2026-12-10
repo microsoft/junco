@@ -56,6 +56,8 @@ docker compose up -d --wait iggy
 
 Iggy publishes TCP port `8090` on `JUNCO_BIND_ADDRESS` and persists messages in `iggy_data`. Set `JUNCO_IGGY_ADVERTISED_ADDRESS` in `.env` to the IP or DNS name clients can reach. TCP is not encrypted; restrict access to trusted networks or configure TLS. Changing the credentials file does not rotate an existing account's password. Workflows that export traces to Opik need a separate Opik endpoint (`OPIK_URL_OVERRIDE`); Iggy does not accept Opik traces.
 
+Lost Grafana Live samples are not recovered exactly. Historical backfills are reconstructed receipt-time snapshots and rates, not the original samples. The source-supported route for rebuilding history is offline reconstruction from `JsonlRecorder` JSONL files.
+
 ### Install
 
 ```sh
