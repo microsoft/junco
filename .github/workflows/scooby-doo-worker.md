@@ -35,6 +35,8 @@ tools:
 safe-outputs:
   create-pull-request:
     title-prefix: "[PR] "
+    # The CI fixer triggers on scooby-doo/** branches only.
+    branch-prefix: "scooby-doo/"
     labels: [scooby-doo]
     # Actions may not open PRs here; the fallback issue must not re-enter the scooby-doo queue.
     fallback-labels: [scooby-doo-pr]
