@@ -7,6 +7,7 @@ import {
   captureUsageContext,
   chargeTokenUsage,
   DataflowDefinitionError,
+  holdsUsageFailure,
   isUsageLimitError,
   runWithUsageBudgets,
   runWithUsageContext,
@@ -195,4 +196,79 @@ test("invalid limits and usage never raise available quota", () => {
   });
   // Without a token budget, provider usage is not inspected.
   runWithUsageBudgets([budget], "n", () => chargeTokenUsage(Number.NaN));
+});
+
+/** The definition failure `chargeTokenUsage(-1)` latches on `budget`, and the context that holds it. */
+function latch(budget: UsageBudget): {
+  error: unknown;
+  context: NonNullable<ReturnType<typeof captureUsageContext>>;
+} {
+  return runWithUsageBudgets([budget], "n", () => {
+    let error: unknown;
+    try {
+      chargeTokenUsage(-1);
+    } catch (thrown) {
+      error = thrown;
+    }
+    assert.ok(error instanceof DataflowDefinitionError);
+    assert.equal(budget.failure, error);
+    const context = captureUsageContext();
+    assert.ok(context !== undefined);
+    return { error, context };
+  });
+}
+
+test("holdsUsageFailure finds usage-limit failures by code through causes and aggregates", () => {
+  assert.equal(holdsUsageFailure(new Error("plain"), undefined), false);
+  assert.equal(holdsUsageFailure("usage", undefined), false);
+
+  const usage = denial(() =>
+    runWithUsageBudgets(
+      [new UsageBudget("evaluation", { tools: 0 })],
+      "n",
+      admitToolCall,
+    ),
+  );
+  assert.equal(holdsUsageFailure(usage, undefined), true);
+  assert.equal(
+    holdsUsageFailure(new Error("wrapped", { cause: usage }), undefined),
+    true,
+  );
+  assert.equal(
+    holdsUsageFailure(
+      new AggregateError([new Error("other"), usage], "many"),
+      undefined,
+    ),
+    true,
+  );
+
+  // Matching is by code, never by message text.
+  assert.equal(holdsUsageFailure(new Error(usage.message), undefined), false);
+  assert.equal(
+    holdsUsageFailure(
+      Object.assign(new Error("coded"), { code: usage.code }),
+      undefined,
+    ),
+    true,
+  );
+
+  const first = new Error("first");
+  const second = new Error("second", { cause: first });
+  first.cause = second;
+  assert.equal(holdsUsageFailure(first, undefined), false);
+});
+
+test("holdsUsageFailure matches a failure latched on one of the context budgets", () => {
+  const budget = new UsageBudget("evaluation", { tokens: 10 });
+  const { error, context } = latch(budget);
+  assert.equal(holdsUsageFailure(error, context), true);
+  assert.equal(holdsUsageFailure(error, undefined), false);
+  assert.equal(
+    holdsUsageFailure(new Error("wrapped", { cause: error }), context),
+    true,
+  );
+
+  const other = new UsageBudget("evaluation", { tokens: 10 });
+  const unlatched = runWithUsageBudgets([other], "n", captureUsageContext);
+  assert.equal(holdsUsageFailure(error, unlatched), false);
 });
