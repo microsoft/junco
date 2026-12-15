@@ -41,7 +41,7 @@ import { JuncoAgentError } from "junco-agent";
 import { EmptyPolicy, LockPolicy } from "junco-tools";
 import { type Static, type TSchema, Type } from "typebox";
 import { Value } from "typebox/value";
-import { renderTask } from "../src/agent-node.ts";
+import { renderTask, withoutProvenance } from "../src/agent-node.ts";
 import {
   AssistantMessageSchema,
   agent as agentApi,
@@ -2209,5 +2209,78 @@ describe("edge schemas reach each agent's messaging tools", () => {
         history: [{ node: "A", desc: "do Y", handoff: "untouched" }],
       },
     ]);
+  });
+});
+
+describe("withoutProvenance", () => {
+  const taskShaped = () =>
+    Type.Object({
+      text: Type.String(),
+      taskId: Type.String(),
+      spec: Type.String(),
+      deps: Type.Array(Type.String()),
+      history: Type.Array(Type.String()),
+      note: Type.Optional(Type.String()),
+    });
+  const keys = (schema: TSchema) =>
+    Object.keys((schema as { properties: object }).properties);
+  const required = (schema: TSchema) =>
+    (schema as { required?: string[] }).required;
+
+  test("drops the provenance properties and their required entries", () => {
+    const stripped = withoutProvenance(taskShaped());
+    assert.deepEqual(keys(stripped), ["text", "note"]);
+    assert.deepEqual(required(stripped), ["text"]);
+  });
+
+  test("rewrites each anyOf branch independently", () => {
+    const stripped = withoutProvenance(
+      Type.Union([
+        taskShaped(),
+        Type.Object({ kind: Type.String(), spec: Type.String() }),
+      ]),
+    );
+    const [task, other] = stripped.anyOf;
+    assert.deepEqual(keys(task as TSchema), ["text", "note"]);
+    assert.deepEqual(keys(other as TSchema), ["kind", "spec"]);
+  });
+
+  test("strips every oneOf and allOf entry", () => {
+    for (const combinator of ["oneOf", "allOf"]) {
+      const stripped = withoutProvenance({
+        [combinator]: [taskShaped(), taskShaped()],
+      } as unknown as TSchema) as unknown as Record<string, TSchema[]>;
+      const entries = stripped[combinator] ?? [];
+      assert.equal(entries.length, 2);
+      for (const entry of entries) {
+        assert.deepEqual(keys(entry), ["text", "note"]);
+        assert.deepEqual(required(entry), ["text"]);
+      }
+    }
+  });
+
+  test("leaves a schema without taskId structurally unchanged", () => {
+    const schema = Type.Object({ kind: Type.String(), spec: Type.String() });
+    const stripped = withoutProvenance(schema);
+    assert.deepEqual(stripped, schema);
+    assert.deepEqual(keys(stripped), ["kind", "spec"]);
+  });
+
+  test("does not mutate its input", () => {
+    const schema = taskShaped();
+    const before = JSON.stringify(schema);
+    const beforeKeys = keys(schema);
+    withoutProvenance(schema);
+    assert.deepEqual(keys(schema), beforeKeys);
+    assert.equal(JSON.stringify(schema), before);
+  });
+
+  test("strips taskId from the real TaskSchema", () => {
+    const stripped = withoutProvenance(TaskSchema);
+    assert.ok(!JSON.stringify(stripped).includes("taskId"));
+    const [first] = (stripped as unknown as { anyOf: TSchema[] }).anyOf;
+    assert.ok(first !== undefined);
+    assert.ok(keys(first).includes("kind"));
+    assert.ok(keys(first).includes("text"));
   });
 });
