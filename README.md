@@ -139,8 +139,8 @@ import source from "./first.yml" with { type: "text" };
 
 const models = await ModelRuntime.create();
 const ladder = new schedules.ModelLadder(models, schedules.uniformLadder({ model: "github-copilot/claude-sonnet-5.5", thinking: "medium" }));
-const playwright = { name: "playwright", type: "stdio", command: "npx", args: ["-y", "@playwright/mcp@latest", "--headless"] } as const;
-/** One Playwright server, and so one browser, per browsing agent: its own collection. */
+const playwright = { name: "playwright", type: "stdio", command: "npx", args: ["-y", "@playwright/mcp@latest", "--headless", "--isolated"] } as const;
+/** One Playwright server, and so one browser, per browsing agent: its own collection, and with `--isolated` its own in-memory profile. */
 const browsers = new Map<graph.NodeIdType, tools.ToolCollection>();
 const tracers = tracer.TuiTracer.shared();
 let answer: string;

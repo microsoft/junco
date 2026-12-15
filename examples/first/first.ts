@@ -9,7 +9,8 @@ import source from "./first.yml" with { type: "text" };
 
 const models = await ModelRuntime.create();
 const ladder = new schedules.ModelLadder(models, schedules.uniformLadder({ model: "github-copilot/claude-sonnet-5.5", thinking: "medium" }));
-const playwright = { name: "playwright", type: "stdio", command: "npx", args: ["-y", "@playwright/mcp@latest", "--headless"] } as const;
+// --isolated: both servers would otherwise open the same on-disk browser profile; the second fails with "Browser is already in use".
+const playwright = { name: "playwright", type: "stdio", command: "npx", args: ["-y", "@playwright/mcp@latest", "--headless", "--isolated"] } as const;
 let answer: string;
 {
   await using lifetime = new AsyncDisposableStack();
