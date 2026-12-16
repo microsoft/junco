@@ -74,7 +74,7 @@ cd /path/to/your/btrfs-seed
 pi -e "$HOME/git/junco/packages/junco-tools/dist/extension.js"
 ```
 
-For the workspace at `/home/eioannidis/git/junco`, the extension argument is `/home/eioannidis/git/junco/packages/junco-tools/dist/extension.js`. If `pi` is not on your PATH, or is a different version, use the pinned CLI installed by the workspace's `bun install`:
+For a workspace at `<workspace>`, the extension argument is `<workspace>/packages/junco-tools/dist/extension.js`. If `pi` is not on your PATH, or is a different version, use the pinned CLI installed by the workspace's `bun install`:
 
 ```sh
 "$HOME/git/junco/node_modules/.bin/pi" \
