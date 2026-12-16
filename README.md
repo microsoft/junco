@@ -97,12 +97,12 @@ graph:
   nodes:
     Goals:
       kind: emit
-      text: What are the current stable versions of Bun and of Rust, and when were they released? Cite the page you read each answer from.
       spec: Both versions and release dates are stated, each with a cited source page.
+      text: What are the current stable versions of Bun and of Rust, and when were they released? Cite the page you read each answer from.
     Bun:
-      prompt: Answer the question in the user message(s) following this prompt for Bun only, browsing from https://bun.sh with the playwright tools.
+      prompt: Answer the assignment in the following user message for Bun only, browsing from https://bun.sh with the playwright tools.
     Rust:
-      prompt: Answer the question in the user message(s) following this prompt for Rust only, browsing from https://www.rust-lang.org with the playwright tools.
+      prompt: Answer the assignment in the following user message for Rust only, browsing from https://www.rust-lang.org with the playwright tools.
     Reviewer:
       prompt: |-
         Merge the two answers below into one table of tool, version, release date and source URL. Keep a claim only if it cites a page.
@@ -139,29 +139,26 @@ import source from "./first.yml" with { type: "text" };
 
 const models = await ModelRuntime.create();
 const ladder = new schedules.ModelLadder(models, schedules.uniformLadder({ model: "github-copilot/claude-sonnet-5.5", thinking: "medium" }));
-const playwright = { name: "playwright", type: "stdio", command: "npx", args: ["-y", "@playwright/mcp@latest", "--headless", "--isolated"] } as const;
-/** One Playwright server, and so one browser, per browsing agent: its own collection, and with `--isolated` its own in-memory profile. */
-const browsers = new Map<graph.NodeIdType, tools.ToolCollection>();
-const tracers = tracer.TuiTracer.shared();
+// --isolated: both servers would otherwise open the same on-disk browser profile; the second fails with "Browser is already in use".
+// --no-sandbox: Chrome's sandbox chroots at launch, an effect Marsh cannot publish, so closing the collection would fail.
+const playwright = { name: "playwright", type: "stdio", command: "npx", args: ["-y", "@playwright/mcp@latest", "--headless", "--isolated", "--no-sandbox"] } as const;
 let answer: string;
-try {
-  await using collections = new AsyncDisposableStack();
+{
+  await using lifetime = new AsyncDisposableStack();
+  const tracers = tracer.TuiTracer.shared();
+  for (const tui of tracers) lifetime.defer(() => tui.finish());
+  const browsers = new Map<graph.NodeIdType, tools.ToolCollection>();
   for (const node of ["Bun", "Rust"]) {
-    const browser = await new mcp.McpBuilder().add(playwright).build(process.cwd());
-    browsers.set(graph.NodeId.create(node), collections.adopt(browser, (c) => c.close()));
+    const collection = await new mcp.McpBuilder().add(playwright).build(process.cwd());
+    browsers.set(graph.NodeId.create(node), lifetime.adopt(collection, (c) => c.close()));
   }
   const execution = await JuncoGraph.fromYaml(source, {
     args: { cwd: process.cwd(), tools: browsers, tracers },
     parameters: { scheduler: () => schedules.parallel(), ladder },
   });
-  try {
-    const results = await execution.run();
-    answer = syntax.finalText(results.get(graph.NodeId.create("Reviewer")), "Reviewer");
-  } finally {
-    await execution.graph.close();
-  }
-} finally {
-  for (const tui of tracers) await tui.finish();
+  lifetime.defer(() => execution.graph.close());
+  const results = await execution.run();
+  answer = syntax.finalText(results.get(graph.NodeId.create("Reviewer")), "Reviewer");
 }
 console.log(answer);
 ```
