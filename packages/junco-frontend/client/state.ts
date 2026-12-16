@@ -225,13 +225,17 @@ function withLive(
   };
 }
 
+export function truncate(text: string, max = 120): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
 const summaryOf = (payload: unknown): string => {
   const text = isTask(payload)
     ? `${payload.kind}: ${payload.text}`
     : typeof payload === "string"
       ? payload
       : JSON.stringify(payload);
-  return text.length > 120 ? `${text.slice(0, 120)}…` : text;
+  return truncate(text);
 };
 
 const freeLane = (held: readonly number[]): number => {
