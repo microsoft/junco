@@ -544,7 +544,7 @@ function validate(value: unknown, fail: Fail = reject): JuncoDocument {
         for (const e of inbound)
           if (!entries.includes(e))
             fail(
-              declared.get(e)!,
+              declared.get(e) ?? "",
               `Source credit "${e}" is not named in source.trigger`,
               "add the credit to source.trigger or remove the edge",
               "trigger",
