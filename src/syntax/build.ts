@@ -736,7 +736,7 @@ function compilePrompt(
   inbound: readonly EdgeSpec[],
 ) {
   const parts = text.split(PLACEHOLDER);
-  const head = parts[0] ?? "";
+  const head = parts[0];
   const promptReturnEdges = new Set<string>();
   if (parts.length === 1) return { prompt: head, promptReturnEdges };
   const substitutions: {
@@ -745,7 +745,7 @@ function compilePrompt(
     tail: string;
   }[] = [];
   for (let i = 1; i < parts.length; i += 2) {
-    const id = parts[i] ?? "";
+    const id = parts[i];
     const edge = inbound.find((candidate) => edgeId(candidate) === id);
     if (!edge || (edge.kind === "message" && edge.on !== "return"))
       throw new graph.DataflowDefinitionError(
@@ -756,7 +756,7 @@ function compilePrompt(
     substitutions.push({
       key: graph.EdgeId.create(id),
       returned,
-      tail: parts[i + 1] ?? "",
+      tail: parts[i + 1],
     });
   }
   const prompt = (inputs: graph.ParentView<TSchema, unknown>): string => {
