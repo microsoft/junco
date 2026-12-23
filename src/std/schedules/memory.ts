@@ -9,6 +9,7 @@ import { latchControllerFailure } from "../../node-policy.js";
 import {
   type CodeContext,
   type DeterministicNode,
+  edgeOf,
   finalText,
 } from "../../syntax/build.js";
 import { anyFanIn } from "./any-fan-in.js";
@@ -50,12 +51,6 @@ function topology(edges: CodeContext["edges"]): Topology | undefined {
   return undefined;
 }
 
-function requireEdge(edges: CodeContext["edges"], id: string) {
-  const edge = edges.get(id);
-  if (edge === undefined) throw new TypeError(`Memory requires edge ${id}`);
-  return edge;
-}
-
 type TextTask = Extract<Task, { readonly text: string }>;
 
 function promptTask(value: unknown, label: string): TextTask {
@@ -82,13 +77,13 @@ export function memory(options: MemoryScheduleOptions) {
       throw new TypeError(
         "Memory requires a standard memory workflow topology",
       );
-    const output = requireEdge(edges, OUTPUT);
-    const ack = Message.create(requireEdge(edges, "ingress-ack"), true);
+    const output = edgeOf(edges, OUTPUT);
+    const ack = Message.create(edgeOf(edges, "ingress-ack"), true);
     const node = NodeId.create(context.node);
     const queues =
       kind === "fan-out"
         ? FAN_OUT_INPUTS.map((id) => {
-            const { transport } = requireEdge(edges, id);
+            const { transport } = edgeOf(edges, id);
             if (!E.isLeft(transport))
               throw new TypeError(`MemoryFanOut requires message edge ${id}`);
             return transport.left;
@@ -134,7 +129,7 @@ export function memory(options: MemoryScheduleOptions) {
       try {
         if (kind === "ralph") {
           const rounds = makeRounds(label);
-          const work = requireEdge(edges, PREPARED);
+          const work = edgeOf(edges, PREPARED);
           const invalidAssignment =
             "MemoryRalphLoop requires one batch of non-empty prompt objectives";
           let current:
@@ -202,7 +197,7 @@ export function memory(options: MemoryScheduleOptions) {
           }
         }
         if (kind === "fan-in") {
-          const selection = requireEdge(edges, "Memory~>Select");
+          const selection = edgeOf(edges, "Memory~>Select");
           let choices: TextTask[] = [];
           let winner: TextTask | undefined;
           while (true) {
