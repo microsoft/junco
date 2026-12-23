@@ -2241,6 +2241,59 @@ describe("native task failure policies", () => {
     assertDelivered(caller, finalContext);
   });
 
+  test("{ retries: 0 }: invalid decisions are rejected with the unknown, not-awaiting and stale-attempt messages", async () => {
+    const r = registry("caller", "a", "b");
+    r.worker("a", 1);
+    r.worker("b");
+    let finalContext: Context | undefined;
+    const { execution, id } = await failingCaller(
+      r,
+      ["a", "b"],
+      { retries: 0 },
+      answering(
+        (report) => [
+          decision(
+            "retry",
+            { id: "task-unknown", attempt: 1 },
+            "unknown-retry",
+          ),
+          decision(
+            "ignore",
+            { id: "task-unknown", attempt: 1 },
+            "unknown-ignore",
+          ),
+          decision("retry", { id: report.id, attempt: 2 }, "stale"),
+          decision("ignore", report, "ignore"),
+          decision("ignore", report, "repeated"),
+        ],
+        (context) => {
+          finalContext = context;
+          return fauxAssistantMessage("final");
+        },
+      ),
+    );
+
+    const results = await execution.run();
+    assert.equal(contentText(results.get(id)?.content ?? []), "final");
+    assert.ok(finalContext);
+    const [a, b] = markersIn(finalContext)[0] ?? [];
+    assert.ok(a && b);
+    const tools = toolResultsIn(finalContext);
+    const rejection = (call: string) => {
+      const result = tools.get(call);
+      assert.equal(result?.isError, true, call);
+      return textOf(result!);
+    };
+    assert.equal(rejection("unknown-retry"), "Unknown task task-unknown");
+    assert.equal(rejection("unknown-ignore"), "Unknown task task-unknown");
+    assert.equal(
+      rejection("stale"),
+      `Task ${a} awaits a decision about attempt 1, not 2`,
+    );
+    assert.equal(tools.get("ignore")?.isError, false);
+    assert.equal(rejection("repeated"), `Task ${a} is not awaiting a decision`);
+  });
+
   test("a caller that settles with a consumed, undecided failure question fails its graph", async () => {
     const r = registry("caller", "a");
     r.worker("a", 1);
