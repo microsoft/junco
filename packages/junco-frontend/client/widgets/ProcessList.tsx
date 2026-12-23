@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { type ProcessInfo, processStatus, type State } from "../state.ts";
+import {
+  type ProcessInfo,
+  processStatus,
+  type State,
+  truncate,
+} from "../state.ts";
 import { ProcessTerminal } from "./ProcessTerminal.tsx";
 
 export function ProcessList({
@@ -36,9 +41,7 @@ function ProcessEntry({ info }: { info: ProcessInfo }) {
       <summary>
         <span className="muted">{info.startedAt.slice(11, 19)}</span>{" "}
         <b title={info.label}>
-          {info.label.length > 160
-            ? `${info.label.slice(0, 159)}…`
-            : info.label}
+          {info.label.length > 160 ? truncate(info.label, 159) : info.label}
         </b>{" "}
         <span className={status.tone}>{status.text}</span>
       </summary>
