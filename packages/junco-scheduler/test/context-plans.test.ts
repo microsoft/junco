@@ -12,7 +12,7 @@ import {
   UNBOUNDED,
 } from "dataflow-engine";
 import { Type } from "typebox";
-import { context, parallel, reads, select } from "../src/index.ts";
+import { context, drain, parallel, reads, select } from "../src/index.ts";
 
 const StringSchema = Type.String();
 
@@ -98,4 +98,96 @@ test("reads can run a node without popping any of its queued messages", async ()
     "b",
     "c",
   ]);
+});
+
+function emitGraph() {
+  const graph = new DataflowGraph<void, typeof StringSchema, string, never>(
+    UNBOUNDED,
+    UNBOUNDED,
+  );
+  const edge = Edge.message<typeof StringSchema, string>("in", StringSchema);
+  const source = graph.addNode(
+    new EmitOnce<void, typeof StringSchema, string>(
+      () => ["a", "b"].map((text) => Message.create(edge, text)),
+      "done",
+      { state: undefined, trigger: TriggerRule.always() },
+    ),
+  );
+  const consumed: string[] = [];
+  const sink = graph.addNode(
+    new StepNode<void, typeof StringSchema, string>(
+      (_state, view) => {
+        consumed.push(...from(view, edge));
+        return [];
+      },
+      { state: undefined, trigger: TriggerRule.when(edge) },
+    ),
+  );
+  graph.addEdge(source, sink, edge);
+  return { graph, consumed };
+}
+
+test("drain steps the graph until no node is available", async () => {
+  const { graph, consumed } = emitGraph();
+  await drain(context({ graph, scheduler: parallel() }));
+  assert.deepEqual(consumed, ["a", "b"]);
+  assert.equal(graph.available().size, 0);
+});
+
+test("drain does not step an idle graph", async () => {
+  const graph = new DataflowGraph<void, typeof StringSchema, string, never>(
+    UNBOUNDED,
+    UNBOUNDED,
+  );
+  let steps = 0;
+  await drain({
+    graph,
+    step: async () => {
+      steps++;
+    },
+  });
+  assert.equal(steps, 0);
+});
+
+test("drain rejects without stepping when the signal is already aborted", async () => {
+  const { graph } = emitGraph();
+  const controller = new AbortController();
+  controller.abort(new Error("stop"));
+  let steps = 0;
+  await assert.rejects(
+    drain(
+      {
+        graph,
+        step: async () => {
+          steps++;
+        },
+      },
+      { signal: controller.signal },
+    ),
+    /stop/,
+  );
+  assert.equal(steps, 0);
+});
+
+test("drain checks the signal between steps", async () => {
+  const { graph } = emitGraph();
+  const execution = context({ graph, scheduler: parallel() });
+  const controller = new AbortController();
+  let steps = 0;
+  await assert.rejects(
+    drain(
+      {
+        graph,
+        step: async (options) => {
+          steps++;
+          await execution.step(options);
+          controller.abort(new Error("stop"));
+        },
+      },
+      { signal: controller.signal },
+    ),
+    /stop/,
+  );
+  assert.equal(steps, 1);
+  assert.ok(graph.available().size > 0);
 });
