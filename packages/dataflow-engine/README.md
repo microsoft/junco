@@ -320,7 +320,7 @@ Prerequisites: Bun, Docker with Compose, and the junco workspace, which holds th
    bun install --frozen-lockfile
    ```
 
-2. Start the workspace's root telemetry deployment (see the [Junco setup](../../README.md#telemetry-deployment)); Opik UI/API is on port 5173:
+2. Start the workspace's root telemetry deployment (see the [Junco setup](../../README.md#prerequisites-for-observability)); Opik UI/API is on port 5173:
 
    ```sh
    docker compose -f docker-compose.yml up -d --no-build
