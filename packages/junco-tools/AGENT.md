@@ -5,7 +5,7 @@ Read [README.md](README.md) for setup and user-facing usage. This file describes
 ## Scope and compatibility
 
 - This is a private, local TypeScript package with a Rust napi-rs addon. It replaces **Pi's agent `bash`, `read`, `edit`, `grep`, and `find` tools** and adds `ast_grep`, `ast_edit`, and `diff`. `bash` runs on marsh ShellMux; the file tools run on Oh My Pi's `pi-ast`/`pi-diff`/`pi-walker`/`pi-edit` engines, imported unmodified from a pinned public Git revision, each call routed through the same mux as a marsh tool call. Pi's `write`, `ls`, and `user_bash` stay untouched.
-- Target `@earendil-works/pi-coding-agent@0.80.6`, not Oh My Pi. Preserve Pi's public tool interface rather than introducing another schema or error-result convention.
+- Target `@earendil-works/pi-coding-agent@0.99.2`, not Oh My Pi. Preserve Pi's public tool interface rather than introducing another schema or error-result convention.
 - Supported build target: Linux x86-64 GNU/glibc, Node.js >=22.19.0, Rust 1.98.1. Bun is not required by the package.
 - Keep changes scoped to the request. Preserve unrelated local work. Do not push, publish packages, change global Git settings, replace system Rust, or create/migrate filesystem subvolumes unless explicitly authorized.
 
