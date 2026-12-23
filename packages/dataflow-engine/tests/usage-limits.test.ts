@@ -7,6 +7,7 @@ import {
   captureUsageContext,
   chargeTokenUsage,
   DataflowDefinitionError,
+  holdsUsageFailure,
   isUsageLimitError,
   runWithUsageBudgets,
   runWithUsageContext,
@@ -195,4 +196,55 @@ test("invalid limits and usage never raise available quota", () => {
   });
   // Without a token budget, provider usage is not inspected.
   runWithUsageBudgets([budget], "n", () => chargeTokenUsage(Number.NaN));
+});
+
+test("holdsUsageFailure finds usage failures through causes, aggregates and latched budgets", () => {
+  const none = { budgets: [], nodePath: [] };
+  assert.equal(holdsUsageFailure(new Error("plain"), none), false);
+  assert.equal(holdsUsageFailure("plain", none), false);
+
+  const usage = new UsageLimitError({
+    resource: "tools",
+    scope: "evaluation",
+    limit: 1,
+    used: 1,
+    requested: 1,
+    attempted: 2,
+    exceededBy: 1,
+    nodePath: ["n"],
+  });
+  assert.equal(holdsUsageFailure(usage, none), true);
+  assert.equal(
+    holdsUsageFailure(new Error("outer", { cause: usage }), none),
+    true,
+  );
+  assert.equal(
+    holdsUsageFailure(new AggregateError([new Error("a"), usage]), none),
+    true,
+  );
+  // Matching is by code, never by message text.
+  assert.equal(holdsUsageFailure(new Error(usage.message), none), false);
+
+  const first = new Error("first");
+  const second = new Error("second", { cause: first });
+  first.cause = second;
+  assert.equal(holdsUsageFailure(first, none), false);
+
+  const latched = new UsageBudget("evaluation", { tokens: 10 });
+  const context = { budgets: [latched], nodePath: ["n"] };
+  assert.throws(() => chargeTokenUsage(-1, context), DataflowDefinitionError);
+  const failure = latched.failure;
+  assert.ok(failure instanceof DataflowDefinitionError);
+  assert.equal(holdsUsageFailure(failure, context), true);
+  assert.equal(holdsUsageFailure(failure, none), false);
+  assert.equal(
+    holdsUsageFailure(new Error("wrapped", { cause: failure }), context),
+    true,
+  );
+  const unlatched = {
+    budgets: [new UsageBudget("batch", { tokens: 1 })],
+    nodePath: [],
+  };
+  assert.equal(holdsUsageFailure(failure, unlatched), false);
+  assert.equal(holdsUsageFailure(failure), false);
 });
