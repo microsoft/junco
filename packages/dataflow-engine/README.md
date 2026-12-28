@@ -320,11 +320,7 @@ Prerequisites: Bun, Docker with Compose, and the junco workspace, which holds th
    bun install --frozen-lockfile
    ```
 
-2. Start the workspace's root telemetry deployment (see the [Junco setup](../../README.md#prerequisites-for-observability)); Opik UI/API is on port 5173:
-
-   ```sh
-   docker compose -f docker-compose.yml up -d --no-build
-   ```
+2. Run Opik separately. The workspace's root `docker-compose.yml` does not run Opik; it runs only Iggy, Prometheus, Grafana and grafana-proxy, and Iggy does not accept Opik traces. Make an Opik deployment reachable at `http://localhost:5173/api` (the default the examples use) or at the URL in `OPIK_URL_OVERRIDE`.
 
 3. Run the example:
 
@@ -335,7 +331,7 @@ Prerequisites: Bun, Docker with Compose, and the junco workspace, which holds th
 
    It prints `[0,1,1,2,3,5,8,13,21,34]`. Without `OPIK_PROJECT_NAME` the trace goes to Opik's "Default Project".
 
-4. Open <http://localhost:5173>, choose project **dataflow-engine** → **Logs** → **Traces**, and open the `examples/fibonacci` row. The **Agent graph** panel below the span list shows nodes `0`, `1` and `2`, the `fibSeed` and `fibOut` edges and the `fibLoop` self-loop; each `1 #n` span holds one activation's delivered input and emitted output.
+4. Open the UI of the separately run Opik deployment (`http://localhost:5173` by default), choose project **dataflow-engine** → **Logs** → **Traces**, and open the `examples/fibonacci` row. The **Agent graph** panel below the span list shows nodes `0`, `1` and `2`, the `fibSeed` and `fibOut` edges and the `fibLoop` self-loop; each `1 #n` span holds one activation's delivered input and emitted output.
 
 5. On a disposable development deployment, stop the stack with `docker compose -f docker-compose.yml stop` from the workspace root. Leave shared services running.
 
