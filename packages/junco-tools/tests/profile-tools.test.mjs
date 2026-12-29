@@ -6,6 +6,7 @@ import {
   AstEditTool,
   CodeGraphTool,
   LockPolicy,
+  recordToolResult,
   ToolCollection,
   YieldTool,
 } from "../dist/index.js";
@@ -211,4 +212,76 @@ test("yield counts generic execution metrics", async () => {
   assert.deepEqual([start.category, start.operation], ["yield", "execute"]);
   assert.equal(finish.outcome, "success");
   assert.equal(counters.output_text_bytes, 4);
+});
+
+test("recordToolResult counts output sizes and typed truncation", () => {
+  const operation = {
+    resource: "tool",
+    category: "t",
+    tool: "t",
+    operation: "o",
+  };
+  const counted = (content, details) => {
+    const recorder = profileRecorder();
+    recordToolResult(recorder, operation, { content, details });
+    assert.equal(recorder.events.length, 1);
+    assert.equal(recorder.events[0].kind, "metrics");
+    return recorder.events[0].counters;
+  };
+  const text = { type: "text", text: "héllo" };
+  const image = { type: "image", data: "", mimeType: "image/png" };
+  const truncation = (fields) => ({
+    truncation: {
+      truncated: true,
+      truncatedBy: "lines",
+      totalBytes: 100,
+      outputBytes: 40,
+      totalLines: 10,
+      outputLines: 3,
+      lastLinePartial: false,
+      firstLineExceedsLimit: false,
+      ...fields,
+    },
+  });
+  const hasTruncation = (counters) =>
+    Object.keys(counters).some((k) => /^(truncation|partial)/.test(k));
+
+  const plain = counted([text, image]);
+  assert.deepEqual(plain, {
+    output_text_bytes: 6,
+    output_parts: 2,
+    output_images: 1,
+  });
+
+  assert.deepEqual(counted([text], truncation({})), {
+    output_text_bytes: 6,
+    output_parts: 1,
+    output_images: 0,
+    truncations: 1,
+    truncation_total_bytes: 100,
+    truncation_output_bytes: 40,
+    truncation_total_lines: 10,
+    truncation_output_lines: 3,
+    partial_lines: 0,
+    oversized_first_lines: 0,
+    truncation_by_lines: 1,
+  });
+
+  const byBytes = counted([text], truncation({ truncatedBy: "bytes" }));
+  assert.equal(byBytes.truncation_by_bytes, 1);
+  assert.equal("truncation_by_lines" in byBytes, false);
+
+  const untruncated = counted(
+    [text],
+    truncation({ truncated: false, truncatedBy: null }),
+  );
+  assert.equal(untruncated.truncations, 0);
+  assert.equal("truncation_by_lines" in untruncated, false);
+  assert.equal("truncation_by_bytes" in untruncated, false);
+
+  assert.equal(hasTruncation(counted([text], "x")), false);
+  assert.equal(
+    hasTruncation(counted([text], { truncation: { truncated: "yes" } })),
+    false,
+  );
 });
