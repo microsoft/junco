@@ -5,6 +5,7 @@ import {
   elapsed,
   isTask,
   latestRoot,
+  processLabel,
   processStatus,
   reduce,
   type State,
@@ -245,6 +246,12 @@ test("spans, command names and command status read compactly", () => {
   expect(
     processStatus({ endedAt: at, outcome: "timeout", exitCode: null }),
   ).toEqual({ tone: "error", text: "timeout" });
+});
+
+test("a process label is cut only when it exceeds 160 characters, ellipsis included", () => {
+  for (const length of [0, 159, 160])
+    expect(processLabel("x".repeat(length))).toBe("x".repeat(length));
+  expect(processLabel("x".repeat(161))).toBe(`${"x".repeat(159)}…`);
 });
 
 const build = {
