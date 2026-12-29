@@ -1,0 +1,60 @@
+import { expect, test } from "bun:test";
+import {
+  DataflowDefinitionError,
+  UsageBudget,
+  type UsageContext,
+  UsageLimitError,
+} from "dataflow-engine";
+import { usageFailureIn } from "../src/junco-agent.ts";
+
+const limit = new UsageLimitError({
+  resource: "tokens",
+  scope: "evaluation",
+  limit: 1,
+  used: 1,
+  requested: 1,
+  attempted: 2,
+  exceededBy: 1,
+  nodePath: ["n"],
+});
+
+const context = (...budgets: UsageBudget[]): UsageContext =>
+  ({ budgets, nodePath: ["n"] }) as UsageContext;
+
+test("finds a UsageLimitError on the error itself", () => {
+  expect(usageFailureIn(limit, undefined)).toBe(limit);
+});
+
+test("finds a UsageLimitError on the cause chain", () => {
+  expect(usageFailureIn(new Error("outer", { cause: limit }), undefined)).toBe(
+    limit,
+  );
+});
+
+test("finds a UsageLimitError inside an AggregateError", () => {
+  expect(
+    usageFailureIn(new AggregateError([new Error("a"), limit]), undefined),
+  ).toBe(limit);
+});
+
+test("finds a latched non-limit failure only through its own budget", () => {
+  const budget = new UsageBudget("evaluation", { tokens: 1 });
+  const latched = new DataflowDefinitionError("budget broke");
+  budget.failure = latched;
+  const error = new Error("x", { cause: latched });
+
+  expect(usageFailureIn(error, context(budget))).toBe(latched);
+  expect(usageFailureIn(error, undefined)).toBeUndefined();
+  expect(
+    usageFailureIn(
+      error,
+      context(new UsageBudget("evaluation", { tokens: 1 })),
+    ),
+  ).toBeUndefined();
+});
+
+test("returns undefined for unrelated errors", () => {
+  const ctx = context(new UsageBudget("evaluation", { tokens: 1 }));
+  expect(usageFailureIn(new Error("plain"), ctx)).toBeUndefined();
+  expect(usageFailureIn(undefined, ctx)).toBeUndefined();
+});
