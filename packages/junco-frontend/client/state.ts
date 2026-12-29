@@ -229,6 +229,15 @@ export function truncate(text: string, max = 120): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
+const PROCESS_LABEL_LIMIT = 160;
+
+/** `label` in at most `PROCESS_LABEL_LIMIT` characters, ellipsis included. */
+export function processLabel(label: string): string {
+  return label.length > PROCESS_LABEL_LIMIT
+    ? truncate(label, PROCESS_LABEL_LIMIT - 1)
+    : label;
+}
+
 const summaryOf = (payload: unknown): string => {
   const text = isTask(payload)
     ? `${payload.kind}: ${payload.text}`
