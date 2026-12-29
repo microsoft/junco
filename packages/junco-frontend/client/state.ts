@@ -2,8 +2,8 @@ import type { FrontendEvent, GraphNode, Link } from "../server/events.ts";
 
 export type NodeStatus = "ready" | "running" | "waiting" | "done" | "error";
 /** A node with its live status: `waiting` between a yield and its next activation. */
-export type NodeInfo = GraphNode & { live: NodeStatus };
-export type GraphInfo = {
+type NodeInfo = GraphNode & { live: NodeStatus };
+type GraphInfo = {
   nodes: Record<string, NodeInfo>;
   links: Link[];
   run?: { run: number; phase: "start" | "end" | "fail" };
@@ -29,7 +29,7 @@ export type ProcessInfo = {
   exitCode?: number | null;
   error?: string;
 };
-export const PROCESS_TAIL = 65_536;
+const PROCESS_TAIL = 65_536;
 
 /** Return the unseen suffix, or clear and replay the tail if the viewer fell behind. */
 export function unseen(
@@ -44,7 +44,7 @@ export function unseen(
 }
 
 /** A task-shaped message payload: junco-agent's `Task`, whose provenance fields are all required. */
-export type TaskPayload = {
+type TaskPayload = {
   kind: string;
   text: string;
   taskId: string;
