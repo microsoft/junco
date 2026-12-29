@@ -264,6 +264,21 @@ test("holdsUsageFailure terminates on a cause cycle and still finds a usage fail
   );
 });
 
+test("holdsUsageFailure does not match an undefined member against an unlatched budget", () => {
+  const unlatched: UsageContext = {
+    budgets: [new UsageBudget("evaluation", { tokens: 1 })],
+    nodePath: [],
+  };
+  assert.equal(
+    holdsUsageFailure(new AggregateError([undefined]), unlatched),
+    false,
+  );
+  assert.equal(
+    holdsUsageFailure(new AggregateError([toolDenial(), undefined]), unlatched),
+    true,
+  );
+});
+
 test("holdsUsageFailure matches a latched failure by identity, only with its own budget", () => {
   const { context, failure } = latchedContext();
   assert.equal(holdsUsageFailure(failure, context), true);

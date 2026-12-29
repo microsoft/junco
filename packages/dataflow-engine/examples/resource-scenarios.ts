@@ -108,7 +108,7 @@ export const tokenRaceScheduler: Scheduler<
   never
 > = choose<void, typeof StringSchema, string, never>({
   where: (_snapshot, id) => {
-    if (!Object.hasOwn(tokenEstimate, id) || tokenEstimate[id] === undefined)
+    if (!Object.hasOwn(tokenEstimate, id))
       throw new Error(`no token estimate for ${id}`);
     return true;
   },
