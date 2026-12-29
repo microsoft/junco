@@ -4,7 +4,9 @@
     "noEmit": true,
     "declaration": false,
     "rootDir": ".",
+    "types": ["node", "bun"],
+    "allowImportingTsExtensions": true,
     "noUnusedLocals": true
   },
-  "include": ["ts/**/*.ts", "tests/**/*.typecheck.ts"]
+  "include": ["ts/**/*.ts", "tests/**/*.ts"]
 }

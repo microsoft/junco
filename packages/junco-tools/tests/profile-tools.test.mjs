@@ -243,8 +243,6 @@ test("recordToolResult counts output sizes and typed truncation", () => {
       ...fields,
     },
   });
-  const hasTruncation = (counters) =>
-    Object.keys(counters).some((k) => /^(truncation|partial)/.test(k));
 
   const plain = counted([text, image]);
   assert.deepEqual(plain, {
@@ -271,6 +269,15 @@ test("recordToolResult counts output sizes and typed truncation", () => {
   assert.equal(byBytes.truncation_by_bytes, 1);
   assert.equal("truncation_by_lines" in byBytes, false);
 
+  for (const [flag, partialLines, oversizedFirstLines] of [
+    ["lastLinePartial", 1, 0],
+    ["firstLineExceedsLimit", 0, 1],
+  ]) {
+    const flagged = counted([text], truncation({ [flag]: true }));
+    assert.equal(flagged.partial_lines, partialLines, flag);
+    assert.equal(flagged.oversized_first_lines, oversizedFirstLines, flag);
+  }
+
   const untruncated = counted(
     [text],
     truncation({ truncated: false, truncatedBy: null }),
@@ -279,9 +286,16 @@ test("recordToolResult counts output sizes and typed truncation", () => {
   assert.equal("truncation_by_lines" in untruncated, false);
   assert.equal("truncation_by_bytes" in untruncated, false);
 
-  assert.equal(hasTruncation(counted([text], "x")), false);
-  assert.equal(
-    hasTruncation(counted([text], { truncation: { truncated: "yes" } })),
-    false,
-  );
+  for (const details of [
+    undefined,
+    null,
+    "x",
+    { truncation: { truncated: "yes" } },
+  ]) {
+    assert.deepEqual(counted([text], details), {
+      output_text_bytes: 6,
+      output_parts: 1,
+      output_images: 0,
+    });
+  }
 });

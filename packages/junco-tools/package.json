@@ -52,7 +52,7 @@
     "build:ts": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.typecheck.json",
     "build": "bun run build:native && bun run build:ts",
-    "test": "timeout --signal=TERM --kill-after=5s 900s node --test --test-concurrency=1 tests/shell-mux.test.mjs tests/bash.test.mjs tests/agent.test.mjs tests/tools.test.mjs tests/tool-support.test.mjs tests/lsp.test.mjs tests/task.test.mjs tests/complain.test.mjs tests/messaging.test.mjs tests/memory.test.mjs tests/profile-tools.test.mjs tests/usage-limits.test.mjs",
+    "test": "timeout --signal=TERM --kill-after=5s 900s node --test --test-concurrency=1 tests/shell-mux.test.mjs tests/bash.test.mjs tests/agent.test.mjs tests/tools.test.mjs tests/tool-support.test.mjs tests/lsp.test.mjs tests/task.test.mjs tests/complain.test.mjs tests/messaging.test.mjs tests/memory.test.mjs tests/profile-tools.test.mjs tests/usage-limits.test.mjs tests/errors.test.mjs",
     "test:btrfs": "node scripts/test-btrfs.mjs"
   },
   "napi": {
@@ -77,6 +77,7 @@
     "@earendil-works/pi-ai": "0.99.2",
     "@earendil-works/pi-coding-agent": "0.99.2",
     "@napi-rs/cli": "3.10.9",
+    "@types/bun": "1.4.2",
     "@types/node": "26.6.6",
     "typescript": "7.0.2"
   }
