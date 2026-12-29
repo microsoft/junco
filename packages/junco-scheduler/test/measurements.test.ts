@@ -8,20 +8,27 @@ test("unknown measurement resources fail at construction", () => {
     () =>
       // @ts-expect-error Exercise runtime validation of an unknown resource.
       new Measurements(new Map([["bogus", 2]])),
-    {
-      constructor: DataflowDefinitionError,
-      message:
+    (error: unknown) => {
+      assert.ok(error instanceof DataflowDefinitionError);
+      assert.equal(
+        error.message,
         "measurementWindows: expected a known resource and a non-negative safe integer, got bogus=2",
+      );
+      return true;
     },
   );
 });
 
 test("invalid measurement windows fail at construction", () => {
   for (const n of [-1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
-    assert.throws(() => new Measurements(new Map([["tokens", n]])), {
-      constructor: DataflowDefinitionError,
-      message: `measurementWindows: expected a known resource and a non-negative safe integer, got tokens=${n}`,
-    });
+    assert.throws(
+      () => new Measurements(new Map([["tokens", n]])),
+      (error: unknown) => {
+        assert.ok(error instanceof DataflowDefinitionError);
+        assert.ok(error.message.endsWith(`got tokens=${n}`), error.message);
+        return true;
+      },
+    );
   }
 });
 
@@ -70,7 +77,7 @@ test("sample snapshots are reused until another sample is recorded", () => {
   assert.deepEqual(samples, [1]);
 });
 
-test("unlisted resources do not allocate measurement history", () => {
+test("unlisted resources are absent from snapshots", () => {
   const measurements = new Measurements(new Map([["tokens", 2]]));
   const node = NodeId.create("A");
   const report = measurements.report;

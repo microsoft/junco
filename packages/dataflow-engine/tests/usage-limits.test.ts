@@ -12,6 +12,7 @@ import {
   runWithUsageBudgets,
   runWithUsageContext,
   UsageBudget,
+  type UsageContext,
   type UsageLimitDetails,
   UsageLimitError,
 } from "../src/index.ts";
@@ -198,22 +199,49 @@ test("invalid limits and usage never raise available quota", () => {
   runWithUsageBudgets([budget], "n", () => chargeTokenUsage(Number.NaN));
 });
 
-test("holdsUsageFailure finds usage failures through causes, aggregates and latched budgets", () => {
-  const none = { budgets: [], nodePath: [] };
-  assert.equal(holdsUsageFailure(new Error("plain"), none), false);
-  assert.equal(holdsUsageFailure("plain", none), false);
+const none: UsageContext = { budgets: [], nodePath: [] };
 
-  const usage = new UsageLimitError({
-    resource: "tools",
-    scope: "evaluation",
-    limit: 1,
-    used: 1,
-    requested: 1,
-    attempted: 2,
-    exceededBy: 1,
-    nodePath: ["n"],
-  });
+const toolDenial = (): UsageLimitError =>
+  denial(() =>
+    runWithUsageBudgets(
+      [new UsageBudget("evaluation", { tools: 0 })],
+      "n",
+      admitToolCall,
+    ),
+  );
+
+/** A context whose budget latched `failure`, which is not a usage limit. */
+function latchedContext(): {
+  context: UsageContext;
+  failure: DataflowDefinitionError;
+} {
+  const budget = new UsageBudget("evaluation", { tokens: 10 });
+  const context = { budgets: [budget], nodePath: ["n"] };
+  assert.throws(() => chargeTokenUsage(-1, context), DataflowDefinitionError);
+  const { failure } = budget;
+  assert.ok(failure instanceof DataflowDefinitionError);
+  return { context, failure };
+}
+
+test("holdsUsageFailure matches a usage failure by code, never by message text", () => {
+  const usage = toolDenial();
   assert.equal(holdsUsageFailure(usage, none), true);
+  assert.equal(
+    holdsUsageFailure(
+      Object.assign(new Error("other text"), { code: usage.code }),
+      none,
+    ),
+    true,
+  );
+  assert.equal(holdsUsageFailure(new Error(usage.message), none), false);
+});
+
+test("holdsUsageFailure rejects a primitive", () => {
+  assert.equal(holdsUsageFailure("plain", none), false);
+});
+
+test("holdsUsageFailure finds a usage failure behind a cause or an AggregateError", () => {
+  const usage = toolDenial();
   assert.equal(
     holdsUsageFailure(new Error("outer", { cause: usage }), none),
     true,
@@ -222,29 +250,46 @@ test("holdsUsageFailure finds usage failures through causes, aggregates and latc
     holdsUsageFailure(new AggregateError([new Error("a"), usage]), none),
     true,
   );
-  // Matching is by code, never by message text.
-  assert.equal(holdsUsageFailure(new Error(usage.message), none), false);
+});
 
+test("holdsUsageFailure terminates on a cause cycle and still finds a usage failure beyond it", () => {
   const first = new Error("first");
   const second = new Error("second", { cause: first });
   first.cause = second;
   assert.equal(holdsUsageFailure(first, none), false);
+  // The last member is visited first, so the cycle precedes the usage failure.
+  assert.equal(
+    holdsUsageFailure(new AggregateError([toolDenial(), first]), none),
+    true,
+  );
+});
 
-  const latched = new UsageBudget("evaluation", { tokens: 10 });
-  const context = { budgets: [latched], nodePath: ["n"] };
-  assert.throws(() => chargeTokenUsage(-1, context), DataflowDefinitionError);
-  const failure = latched.failure;
-  assert.ok(failure instanceof DataflowDefinitionError);
+test("holdsUsageFailure matches a latched failure by identity, only with its own budget", () => {
+  const { context, failure } = latchedContext();
   assert.equal(holdsUsageFailure(failure, context), true);
   assert.equal(holdsUsageFailure(failure, none), false);
   assert.equal(
     holdsUsageFailure(new Error("wrapped", { cause: failure }), context),
     true,
   );
-  const unlatched = {
+  assert.equal(
+    holdsUsageFailure(new DataflowDefinitionError(failure.message), context),
+    false,
+  );
+});
+
+test("holdsUsageFailure defaults to the ambient context's budgets", () => {
+  const { context, failure } = latchedContext();
+  const unlatched: UsageContext = {
     budgets: [new UsageBudget("batch", { tokens: 1 })],
     nodePath: [],
   };
-  assert.equal(holdsUsageFailure(failure, unlatched), false);
-  assert.equal(holdsUsageFailure(failure), false);
+  assert.equal(
+    runWithUsageContext(context, () => holdsUsageFailure(failure)),
+    true,
+  );
+  assert.equal(
+    runWithUsageContext(unlatched, () => holdsUsageFailure(failure)),
+    false,
+  );
 });

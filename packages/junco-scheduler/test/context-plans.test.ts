@@ -147,28 +147,28 @@ test("drain does not step an idle graph", async () => {
 
 test("drain rejects without stepping when the signal is already aborted", async () => {
   const { graph } = emitToSink(["a"]);
-  const execution = context({ graph, scheduler: parallel() });
   let steps = 0;
   const controller = new AbortController();
-  controller.abort(new Error("stop"));
+  const reason = new Error("stop");
+  controller.abort(reason);
   await assert.rejects(
     drain(
       {
         graph,
-        step: (options) => {
+        step: async () => {
           steps++;
-          return execution.step(options);
+          assert.fail("drain stepped an aborted graph");
         },
       },
       { signal: controller.signal },
     ),
-    { message: "stop" },
+    (error) => error === reason,
   );
   assert.equal(steps, 0);
 });
 
 test("drain checks the signal between steps", async () => {
-  const { graph } = emitToSink(["a"]);
+  const { graph, consumed } = emitToSink(["a"]);
   const execution = context({ graph, scheduler: parallel() });
   const controller = new AbortController();
   const reason = new Error("stop");
@@ -186,8 +186,9 @@ test("drain checks the signal between steps", async () => {
       },
       { signal: controller.signal },
     ),
-    reason,
+    (error) => error === reason,
   );
   assert.equal(steps, 1);
+  assert.deepEqual(consumed, []);
   assert.ok(graph.available().size > 0);
 });

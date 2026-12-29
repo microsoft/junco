@@ -93,6 +93,29 @@ export async function runMemoryLimit(
   return { waves, consumed, sourceResult: results.get(source) };
 }
 
+const tokenEstimate: Record<string, number> = {
+  R1: 900,
+  R2: 100,
+  R3: 300,
+  join: 0,
+};
+
+/** Select the cheapest available node; one without its own token estimate fails the decision. */
+export const tokenRaceScheduler: Scheduler<
+  void,
+  typeof StringSchema,
+  string,
+  never
+> = choose<void, typeof StringSchema, string, never>({
+  where: (_snapshot, id) => {
+    if (!Object.hasOwn(tokenEstimate, id) || tokenEstimate[id] === undefined)
+      throw new Error(`no token estimate for ${id}`);
+    return true;
+  },
+  rank: (_snapshot, a, b) => tokenEstimate[a] - tokenEstimate[b],
+  width: () => 1,
+});
+
 /** Rank a one-shot race by calibrated token costs; the zero-cost anyOf join can finish first. */
 export async function runTokenRace(
   tracers: readonly DataflowTracer[] = [],
@@ -136,26 +159,11 @@ export async function runTokenRace(
     graph.addEdge(racer, join, edges[i]);
   });
   const waves: string[][] = [];
-  const tokenEstimate: Record<string, number> = {
-    R1: 900,
-    R2: 100,
-    R3: 300,
-    join: 0,
-  };
-  const costOf = (id: string): number => {
-    const cost = tokenEstimate[id];
-    if (cost === undefined) throw new Error(`no token estimate for ${id}`);
-    return cost;
-  };
-  const inner = choose<void, typeof StringSchema, string, never>({
-    rank: (_snapshot, a, b) => costOf(a) - costOf(b),
-    width: () => 1,
-  });
   const scheduler: Scheduler<void, typeof StringSchema, string, never> = async (
     s,
     signal,
   ) => {
-    const d = await inner(s, signal);
+    const d = await tokenRaceScheduler(s, signal);
     waves.push(nodeIds(d.selected));
     return d;
   };
