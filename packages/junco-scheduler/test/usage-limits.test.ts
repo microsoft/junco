@@ -1,15 +1,16 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { NodeId } from "dataflow-engine";
+import type { NodeModel } from "../src/scheduler.ts";
 import {
   copyUsageLimits,
   type UsageLimitDefinition,
   usageBudgets,
 } from "../src/usage-limits.ts";
 
-const node = (name: string) => ({
+const node = (name: string): NodeModel => ({
   nodeId: NodeId.create(name),
-  modelStrength: 2 as const,
+  modelStrength: 2,
   readEdges: [],
 });
 
@@ -27,7 +28,7 @@ const batchDef: UsageLimitDefinition = {
 };
 
 const budgetsOf = (
-  entries: ReturnType<typeof node>[],
+  entries: NodeModel[],
   evaluation = new Map(),
   name?: string,
 ) => usageBudgets(entries, evaluation).get(NodeId.create(name ?? "x"));
