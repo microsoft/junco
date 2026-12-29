@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  chargeTokenUsage,
   DataflowDefinitionError,
   UsageBudget,
   type UsageContext,
@@ -18,8 +19,10 @@ const limit = new UsageLimitError({
   nodePath: ["n"],
 });
 
-const context = (...budgets: UsageBudget[]): UsageContext =>
-  ({ budgets, nodePath: ["n"] }) as UsageContext;
+const context = (...budgets: UsageBudget[]): UsageContext => ({
+  budgets,
+  nodePath: ["n"],
+});
 
 test("finds a UsageLimitError on the error itself", () => {
   expect(usageFailureIn(limit, undefined)).toBe(limit);
@@ -37,13 +40,29 @@ test("finds a UsageLimitError inside an AggregateError", () => {
   ).toBe(limit);
 });
 
+test("finds a UsageLimitError behind an undefined AggregateError member", () => {
+  expect(
+    usageFailureIn(
+      new AggregateError([undefined, limit]),
+      context(new UsageBudget("evaluation", { tokens: 1 })),
+    ),
+  ).toBe(limit);
+});
+
 test("finds a latched non-limit failure only through its own budget", () => {
   const budget = new UsageBudget("evaluation", { tokens: 1 });
-  const latched = new DataflowDefinitionError("budget broke");
-  budget.failure = latched;
+  const owner = context(budget);
+  let latched: unknown;
+  try {
+    chargeTokenUsage(-1, owner);
+  } catch (error) {
+    latched = error;
+  }
+  expect(latched).toBeInstanceOf(DataflowDefinitionError);
+  expect(latched).toBe(budget.failure);
   const error = new Error("x", { cause: latched });
 
-  expect(usageFailureIn(error, context(budget))).toBe(latched);
+  expect(usageFailureIn(error, owner)).toBe(latched);
   expect(usageFailureIn(error, undefined)).toBeUndefined();
   expect(
     usageFailureIn(

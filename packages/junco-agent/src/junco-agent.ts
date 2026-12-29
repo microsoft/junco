@@ -558,7 +558,9 @@ export function usageFailureIn(
   for (const value of errorGraph(error))
     if (
       isUsageLimitError(value) ||
-      usage?.budgets.some(({ failure }) => failure === value) === true
+      usage?.budgets.some(
+        ({ failure }) => failure !== undefined && failure === value,
+      ) === true
     )
       return value;
   return undefined;

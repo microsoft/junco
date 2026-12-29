@@ -1,6 +1,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { Type } from "typebox";
+import { Value } from "typebox/value";
 import { checkPayload } from "../src/edges.ts";
 import type { EdgeIdType, ParentView } from "../src/index.ts";
 import {
@@ -13,6 +14,12 @@ import {
 } from "../src/index.ts";
 
 const NumberSchema = Type.Number();
+
+/** The `$id` of `schema`, which TypeBox does not declare on every schema type. */
+function schemaId(schema: object): string {
+  assert.ok("$id" in schema && typeof schema.$id === "string");
+  return schema.$id;
+}
 
 test("Queue wraps its backing array: pushes and consumption mutate that store", () => {
   const backing = [1, 2];
@@ -83,7 +90,7 @@ test("messagesOf preserves object payload identity", () => {
   assert.equal(messages[0]?.payload, payload);
 });
 
-test("messagesOf skips empty queues and returns an empty batch for an empty map", () => {
+test("messagesOf skips an empty queue beside a nonempty one", () => {
   const empty = EdgeId.create("empty");
   const present = EdgeId.create("present");
   const view: ParentView<typeof NumberSchema, string> = {
@@ -94,34 +101,49 @@ test("messagesOf skips empty queues and returns an empty batch for an empty map"
     values: new Map<EdgeIdType, string>(),
   };
   assert.deepEqual(messagesOf(view), [{ id: present, payload: 7 }]);
-  assert.deepEqual(
-    messagesOf({ ...view, messages: new Map([[empty, []]]) }),
-    [],
-  );
-  assert.deepEqual(messagesOf({ ...view, messages: new Map() }), []);
 });
 
-test("checkPayload reports the context, property path and first violation", () => {
-  assert.throws(
-    () =>
-      checkPayload(
-        Type.Object({ n: Type.Number({ minimum: 1 }) }),
-        { n: 0 },
-        "ctx",
-      ),
-    { constructor: DataflowDefinitionError, message: "ctx: /n must be >= 1" },
-  );
+test("messagesOf returns an empty batch when every queue is empty", () => {
+  const view: ParentView<typeof NumberSchema, string> = {
+    messages: new Map<EdgeIdType, readonly number[]>([
+      [EdgeId.create("left"), []],
+      [EdgeId.create("right"), []],
+    ]),
+    values: new Map<EdgeIdType, string>(),
+  };
+  assert.deepEqual(messagesOf(view), []);
 });
 
-test("checkPayload reports a root violation with a slash path", () => {
-  assert.throws(() => checkPayload(Type.Number(), "bad", "c"), {
+test("messagesOf returns an empty batch for a map without edges", () => {
+  const view: ParentView<typeof NumberSchema, string> = {
+    messages: new Map<EdgeIdType, readonly number[]>(),
+    values: new Map<EdgeIdType, string>(),
+  };
+  assert.deepEqual(messagesOf(view), []);
+});
+
+test("checkPayload reports the context, property path and message of the first of several violations", () => {
+  const schema = Type.Object({
+    n: Type.Number({ minimum: 1 }),
+    label: Type.String(),
+  });
+  const payload = { n: 0, label: 42 };
+  const violations = Value.Errors(schema, payload);
+  assert.equal(new Set(violations.map((v) => v.instancePath)).size, 2);
+  const [first] = violations;
+  assert.throws(() => checkPayload(schema, payload, "ctx"), {
     constructor: DataflowDefinitionError,
-    message: "c: / must be number",
+    message: `ctx: ${first.instancePath} ${first.message}`,
   });
 });
 
-test("checkPayload accepts a valid payload", () => {
-  assert.doesNotThrow(() => checkPayload(Type.Number(), 1, "c"));
+test("checkPayload accepts a valid root and reports an invalid one with a slash path", () => {
+  assert.doesNotThrow(() => checkPayload(NumberSchema, 1, "c"));
+  const [violation] = Value.Errors(NumberSchema, "bad");
+  assert.throws(() => checkPayload(NumberSchema, "bad", "c"), {
+    constructor: DataflowDefinitionError,
+    message: `c: / ${violation.message}`,
+  });
 });
 
 test("checkPayload wraps a validator exception with context and its cause", () => {
@@ -129,7 +151,6 @@ test("checkPayload wraps a validator exception with context and its cause", () =
     () => checkPayload(Type.String({ pattern: "(" }), "x", "ctx"),
     (error: unknown) => {
       assert.ok(error instanceof DataflowDefinitionError);
-      assert.equal(error.message, "ctx: Invalid regular expression: missing )");
       assert.ok(error.cause instanceof SyntaxError);
       assert.equal(error.message, `ctx: ${error.cause.message}`);
       return true;
@@ -154,20 +175,22 @@ test("Edge factories assign fresh URN ids to schemas without an id", () => {
     Edge.returned("r", NumberSchema),
     Edge.value("v", NumberSchema),
   ];
-  const ids = edges.map(({ schema }) => {
-    assert.ok("$id" in schema);
-    assert.ok(typeof schema.$id === "string");
-    assert.match(schema.$id, /^urn:uuid:/);
-    return schema.$id;
-  });
+  const ids = edges.map(({ schema }) => schemaId(schema));
+  for (const id of ids) assert.match(id, /^urn:uuid:/);
   assert.equal(new Set(ids).size, edges.length);
 });
 
 test("Edge.value preserves an existing absolute schema id", () => {
   const id = "https://example.com/number";
   const edge = Edge.value("v", Type.Number({ $id: id }));
-  assert.ok("$id" in edge.schema);
-  assert.equal(edge.schema.$id, id);
+  assert.equal(schemaId(edge.schema), id);
+});
+
+test("Edge.value replaces a relative schema id with a fresh URN on its copy", () => {
+  const schema = Type.Number({ $id: "number" });
+  const edge = Edge.value("v", schema);
+  assert.match(schemaId(edge.schema), /^urn:uuid:/);
+  assert.equal(schemaId(schema), "number");
 });
 
 test("Edge.message scopes a copy without mutating the caller schema", () => {
@@ -175,6 +198,5 @@ test("Edge.message scopes a copy without mutating the caller schema", () => {
   const original = structuredClone(schema);
   const edge = Edge.message("m", schema);
   assert.notEqual(edge.schema, schema);
-  assert.ok(!("$id" in schema));
   assert.deepEqual(schema, original);
 });
