@@ -2245,42 +2245,64 @@ describe("withoutProvenance", () => {
     assert.deepEqual(keys(other as TSchema), ["kind", "spec"]);
   });
 
-  test("strips every oneOf and allOf entry", () => {
-    for (const combinator of ["oneOf", "allOf"]) {
-      const stripped = withoutProvenance({
-        [combinator]: [taskShaped(), taskShaped()],
-      } as unknown as TSchema) as unknown as Record<string, TSchema[]>;
-      const entries = stripped[combinator] ?? [];
-      assert.equal(entries.length, 2);
-      for (const entry of entries) {
-        assert.deepEqual(keys(entry), ["text", "note"]);
-        assert.deepEqual(required(entry), ["text"]);
-      }
-    }
+  test.each(["oneOf", "allOf"])("strips every %s entry", (combinator) => {
+    const stripped = withoutProvenance({
+      [combinator]: [
+        taskShaped(),
+        Type.Object({
+          taskId: Type.String(),
+          body: Type.String(),
+          label: Type.Optional(Type.String()),
+          urgent: Type.Boolean(),
+          spec: Type.String(),
+        }),
+      ],
+    } as unknown as TSchema) as unknown as Record<string, TSchema[]>;
+    const entries = stripped[combinator] ?? [];
+    assert.deepEqual(entries.map(keys), [
+      ["text", "note"],
+      ["body", "label", "urgent"],
+    ]);
+    assert.deepEqual(entries.map(required), [["text"], ["body", "urgent"]]);
   });
 
   test("leaves a schema without taskId structurally unchanged", () => {
     const schema = Type.Object({ kind: Type.String(), spec: Type.String() });
-    const stripped = withoutProvenance(schema);
-    assert.deepEqual(stripped, schema);
-    assert.deepEqual(keys(stripped), ["kind", "spec"]);
+    assert.deepEqual(withoutProvenance(schema), schema);
   });
 
-  test("does not mutate its input", () => {
-    const schema = taskShaped();
+  test.each<[string, TSchema]>([
+    ["flat", taskShaped()],
+    [
+      "union",
+      Type.Union([
+        taskShaped(),
+        Type.Object({ kind: Type.String(), spec: Type.String() }),
+      ]),
+    ],
+  ])("does not mutate a %s input", (_, schema) => {
     const before = JSON.stringify(schema);
-    const beforeKeys = keys(schema);
     withoutProvenance(schema);
-    assert.deepEqual(keys(schema), beforeKeys);
     assert.equal(JSON.stringify(schema), before);
   });
 
-  test("strips taskId from the real TaskSchema", () => {
-    const stripped = withoutProvenance(TaskSchema);
-    assert.ok(!JSON.stringify(stripped).includes("taskId"));
-    const [first] = (stripped as unknown as { anyOf: TSchema[] }).anyOf;
-    assert.ok(first !== undefined);
-    assert.ok(keys(first).includes("kind"));
-    assert.ok(keys(first).includes("text"));
+  test("strips exactly the provenance fields from the real TaskSchema", () => {
+    const branches = (schema: TSchema) =>
+      (schema as unknown as { anyOf: TSchema[] }).anyOf;
+    const stripped = branches(withoutProvenance(TaskSchema));
+    assert.equal(stripped.length, 2);
+    const [draft, append] = stripped;
+    assert.ok(draft && append);
+    assert.deepEqual(new Set(keys(draft)), new Set(["kind", "text", "images"]));
+    assert.deepEqual(new Set(required(draft)), new Set(["kind", "text"]));
+    assert.deepEqual(new Set(keys(append)), new Set(["kind", "message"]));
+    assert.deepEqual(new Set(required(append)), new Set(["kind", "message"]));
+
+    const [original] = branches(TaskSchema);
+    assert.ok(original);
+    for (const name of ["taskId", "spec", "deps", "history"]) {
+      assert.ok(keys(original).includes(name), name);
+      assert.ok(required(original)?.includes(name), name);
+    }
   });
 });

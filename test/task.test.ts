@@ -2217,6 +2217,15 @@ describe("native task failure policies", () => {
     const tools = toolResultsIn(finalContext);
     for (const call of ["unknown", "stale", "repeated", "completed"])
       assert.equal(tools.get(call)?.isError, true, call);
+    assert.equal(textOf(tools.get("unknown")!), "Unknown task task-unknown");
+    assert.equal(
+      textOf(tools.get("stale")!),
+      `Task ${a} awaits a decision about attempt 1, not 2`,
+    );
+    assert.equal(
+      textOf(tools.get("repeated")!),
+      `Task ${a} is not awaiting a decision`,
+    );
     assert.equal(tools.get("retry")?.isError, false);
     assert.deepEqual((tools.get("retry")!.details as TaskToolDetails).tasks, [
       { id: a, name: "a" },
@@ -2241,73 +2250,9 @@ describe("native task failure policies", () => {
     assertDelivered(caller, finalContext);
   });
 
-  test("task decision guard: an unknown id reports the id without resolving a known task", async () => {
+  test("{ retries: 1 }: a decision about the automatically retried attempt is stale, and an ignored task takes no retry", async () => {
     const r = registry("caller", "a");
-    r.worker("a", 1);
-    let finalContext: Context | undefined;
-    const { caller, execution } = await failingCaller(
-      r,
-      ["a"],
-      { retries: 0 },
-      answering(
-        (report) => [
-          decision("ignore", { id: "task-unknown", attempt: 1 }, "unknown"),
-          decision("ignore", report, "ignore"),
-        ],
-        (context) => {
-          finalContext = context;
-          return fauxAssistantMessage("final");
-        },
-      ),
-    );
-    const children = childrenOf(caller);
-
-    await execution.run();
-    assert.ok(finalContext);
-    const tools = toolResultsIn(finalContext);
-    assert.equal(tools.get("unknown")?.isError, true);
-    assert.equal(textOf(tools.get("unknown")!), "Unknown task task-unknown");
-    assert.equal(tools.get("ignore")?.isError, false);
-    assert.equal(children("a").length, 1);
-  });
-
-  test("task decision guard: an already ignored task is not awaiting a decision", async () => {
-    const r = registry("caller", "a");
-    r.worker("a", 1);
-    let finalContext: Context | undefined;
-    const { caller, execution } = await failingCaller(
-      r,
-      ["a"],
-      { retries: 0 },
-      answering(
-        (report) => [
-          decision("ignore", report, "ignore"),
-          decision("retry", report, "not-awaiting"),
-        ],
-        (context) => {
-          finalContext = context;
-          return fauxAssistantMessage("final");
-        },
-      ),
-    );
-    const children = childrenOf(caller);
-
-    await execution.run();
-    assert.ok(finalContext);
-    const [id] = handleIdsOf(finalContext);
-    assert.ok(id);
-    const tools = toolResultsIn(finalContext);
-    assert.equal(tools.get("ignore")?.isError, false);
-    assert.equal(tools.get("not-awaiting")?.isError, true);
-    assert.equal(
-      textOf(tools.get("not-awaiting")!),
-      `Task ${id} is not awaiting a decision`,
-    );
-    assert.equal(children("a").length, 1);
-  });
-
-  test("task decision guard: a stale attempt reports the current and given attempts", async () => {
-    const r = registry("caller", "a");
+    // Attempt 1 fails and retries automatically; attempt 2 fails and asks.
     r.worker("a", 2);
     let finalContext: Context | undefined;
     const { caller, execution } = await failingCaller(
@@ -2318,6 +2263,7 @@ describe("native task failure policies", () => {
         (report) => [
           decision("retry", { id: report.id, attempt: 1 }, "stale"),
           decision("ignore", report, "ignore"),
+          decision("retry", report, "ignored"),
         ],
         (context) => {
           finalContext = context;
@@ -2338,6 +2284,11 @@ describe("native task failure policies", () => {
       `Task ${id} awaits a decision about attempt 2, not 1`,
     );
     assert.equal(tools.get("ignore")?.isError, false);
+    assert.equal(tools.get("ignored")?.isError, true);
+    assert.equal(
+      textOf(tools.get("ignored")!),
+      `Task ${id} is not awaiting a decision`,
+    );
     assert.equal(children("a").length, 2);
   });
 

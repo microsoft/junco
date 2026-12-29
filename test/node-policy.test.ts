@@ -1,47 +1,75 @@
 import { describe, test } from "bun:test";
 import assert from "node:assert/strict";
 import {
+  admitToolCall,
+  DataflowDefinitionError,
+  Edge,
   EdgeId,
-  type Message,
+  isUsageLimitError,
   messageInputs,
   type NodeAvailability,
+  runWithUsageBudgets,
+  TriggerRule,
   triggerInputs,
+  UsageBudget,
 } from "dataflow-engine";
-import type { TSchema } from "typebox";
+import { EmptyPolicy, LockPolicy, type ToolCollection } from "junco-tools";
+import { Type } from "typebox";
 import {
   checkPolicy,
+  type Ladder,
   latchControllerFailure,
   nodeInputs,
   nodePolicies,
   resolveRung,
+  rethrowControllerFailure,
   unseenValues,
 } from "../src/node-policy.ts";
+
+/** What `work` throws, `undefined` included; fails when it returns. */
+function thrownBy(work: () => void): unknown {
+  try {
+    work();
+  } catch (error) {
+    return error;
+  }
+  assert.fail("expected a throw");
+}
 
 describe("unseenValues", () => {
   const a = EdgeId.create("a");
   const b = EdgeId.create("b");
-  const lookup = (values: Map<typeof a, number>) => ({
-    get: (id: typeof a) => values.get(id),
-    has: (id: typeof a) => values.has(id),
-    keys: () => values.keys(),
-  });
-
-  test("returns only fresh values", () => {
-    const values = new Map([
+  const inbound = () =>
+    new Map([
       [a, 1],
       [b, 2],
     ]);
-    const seen = new Map<typeof a, unknown>();
-    const fresh = unseenValues(lookup(values), seen);
+
+  test("delivers every value on the first read", () => {
+    const fresh = unseenValues(inbound(), new Map());
     assert.deepEqual([...fresh.keys()], [a, b]);
     assert.equal(fresh.get(a), 1);
     assert.equal(fresh.has(b), true);
+  });
 
-    assert.deepEqual([...unseenValues(lookup(values), seen).keys()], []);
+  test("skips values already seen", () => {
+    const values = inbound();
+    const seen = new Map<typeof a, unknown>();
+    unseenValues(values, seen);
 
-    values.set(a, 1);
+    const repeated = unseenValues(values, seen);
+    assert.deepEqual([...repeated.keys()], []);
+    assert.equal(repeated.get(a), undefined);
+    assert.equal(repeated.has(a), false);
+  });
+
+  test("delivers a value again once it changes", () => {
+    const values = inbound();
+    const seen = new Map<typeof a, unknown>();
+    unseenValues(values, seen);
+
     values.set(b, 3);
-    const changed = unseenValues(lookup(values), seen);
+    const changed = unseenValues(values, seen);
     assert.deepEqual([...changed.keys()], [b]);
     assert.equal(changed.get(b), 3);
     assert.equal(changed.has(a), false);
@@ -54,55 +82,130 @@ describe("checkPolicy", () => {
       () => checkPolicy(undefined, undefined),
       new TypeError("A policy is required"),
     );
-    assert.throws(
-      () => checkPolicy({} as never, undefined),
-      new TypeError("A policy is required"),
-    );
+    assert.throws(() => {
+      // @ts-expect-error a policy must implement toNative
+      checkPolicy({}, undefined);
+    }, new TypeError("A policy is required"));
   });
 
   test("rejects a collection opened under another policy", () => {
-    const p1 = { toNative() {} } as never;
-    const p2 = { toNative() {} } as never;
-    const collection = { policy: p1 } as never;
+    const opened = { policy: LockPolicy } satisfies Pick<
+      ToolCollection,
+      "policy"
+    >;
+    const collection = opened as ToolCollection;
     assert.throws(
-      () => checkPolicy(p2, collection),
+      () => checkPolicy(EmptyPolicy, collection),
       new TypeError("Collection policy does not match the selected policy"),
     );
-    assert.doesNotThrow(() => checkPolicy(p1, collection));
+    assert.doesNotThrow(() => checkPolicy(LockPolicy, collection));
   });
 });
 
 describe("latchControllerFailure", () => {
-  test("rethrows the first cause for the same graph", () => {
-    const graph = { signal: new AbortController().signal };
-    const first = new Error("x");
-    assert.throws(() => latchControllerFailure(graph, first), first);
-    assert.throws(() => latchControllerFailure(graph, new Error("y")), first);
+  const live = () => ({ signal: new AbortController().signal });
+
+  test.each([
+    ["an error", new Error("x")],
+    ["undefined", undefined],
+  ])("keeps throwing the first cause: %s", (_, first) => {
+    const graph = live();
+    assert.equal(
+      thrownBy(() => latchControllerFailure(graph, first)),
+      first,
+    );
+    assert.equal(
+      thrownBy(() => latchControllerFailure(graph, new Error("x"))),
+      first,
+    );
+    assert.equal(
+      thrownBy(() => rethrowControllerFailure(graph)),
+      first,
+    );
   });
 
-  test("rethrows the cause unchanged when the signal is aborted", () => {
-    const controller = new AbortController();
-    const graph = { signal: controller.signal };
-    controller.abort();
+  test("rethrows without latching on an aborted graph", () => {
+    const graph = { signal: AbortSignal.abort() };
     const cause = new Error("z");
-    assert.throws(() => latchControllerFailure(graph, cause), cause);
+    assert.equal(
+      thrownBy(() => latchControllerFailure(graph, cause)),
+      cause,
+    );
+    assert.doesNotThrow(() => rethrowControllerFailure(graph));
+  });
 
-    const live = { signal: new AbortController().signal };
-    const first = new Error("x");
-    assert.throws(() => latchControllerFailure(live, first), first);
+  test("rethrows a definition error without latching", () => {
+    const graph = live();
+    const cause = new DataflowDefinitionError("bad wiring");
+    assert.equal(
+      thrownBy(() => latchControllerFailure(graph, cause)),
+      cause,
+    );
+    assert.doesNotThrow(() => rethrowControllerFailure(graph));
+  });
+
+  test("rethrows a wrapped usage-limit failure without latching", () => {
+    const graph = live();
+    const denied = thrownBy(() =>
+      runWithUsageBudgets(
+        [new UsageBudget("evaluation", { tools: 0 })],
+        "n",
+        admitToolCall,
+      ),
+    );
+    assert.ok(isUsageLimitError(denied));
+    const cause = new Error("wrapped", { cause: denied });
+    assert.equal(
+      thrownBy(() => latchControllerFailure(graph, cause)),
+      cause,
+    );
+    assert.doesNotThrow(() => rethrowControllerFailure(graph));
+  });
+});
+
+describe("rethrowControllerFailure", () => {
+  const latched = (cause: unknown) => {
+    const graph = { signal: new AbortController().signal };
+    thrownBy(() => latchControllerFailure(graph, cause));
+    return graph;
+  };
+
+  test("propagates the child's cause to an unlatched parent", () => {
+    const cause = new Error("child");
+    const parent = {};
+    assert.equal(
+      thrownBy(() => rethrowControllerFailure(latched(cause), parent)),
+      cause,
+    );
+    assert.equal(
+      thrownBy(() => rethrowControllerFailure(parent)),
+      cause,
+    );
+  });
+
+  test("keeps a parent's earlier cause", () => {
+    const cause = new Error("child");
+    const earlier = new Error("parent");
+    const parent = latched(earlier);
+    assert.equal(
+      thrownBy(() => rethrowControllerFailure(latched(cause), parent)),
+      cause,
+    );
+    assert.equal(
+      thrownBy(() => rethrowControllerFailure(parent)),
+      earlier,
+    );
   });
 });
 
 describe("resolveRung", () => {
-  const rung = (model: string, thinking?: "high") =>
-    thinking === undefined ? { model } : { model, thinking };
   const ladder = {
-    smol: rung("p/s"),
-    low: rung("p/l"),
-    med: rung("p/m", "high"),
-    high: rung("p/a/b"),
-    xhigh: rung("p/x"),
-  } as never;
+    smol: { model: "p/s" },
+    low: { model: "p/l" },
+    med: { model: "p/m", thinking: "high" },
+    high: { model: "p/a/b" },
+    xhigh: { model: "p/x" },
+  } satisfies Ladder;
 
   test("maps a strength to its rung", () => {
     assert.deepEqual(resolveRung(ladder, 2), {
@@ -123,38 +226,39 @@ describe("resolveRung", () => {
 });
 
 describe("nodeInputs", () => {
-  const a = EdgeId.create("a");
-  const b = EdgeId.create("b");
-  const messages = new Map<typeof a, readonly Message<TSchema>[]>([
-    [a, [{} as Message<TSchema>]],
-    [b, []],
-  ]);
+  const schema = Type.String();
+  const a = Edge.message("a", schema);
+  const b = Edge.message("b", schema);
   const candidate = {
     view: {
-      messages: {
-        get: (id: typeof a) => messages.get(id),
-        has: (id: typeof a) => messages.has(id),
-        keys: () => messages.keys(),
-      },
+      messages: new Map([
+        [a.id, ["first", "second"]],
+        [b.id, ["third"]],
+        [EdgeId.create("empty"), []],
+      ]),
+      values: new Map(),
     },
-    trigger: { kind: "all", rule: [b] },
+    trigger: TriggerRule.when(b),
     continuationOnly: false,
-    satisfied: [b],
+    satisfied: [b.id],
     status: "ready",
-  } as unknown as NodeAvailability<TSchema, unknown>;
+  } satisfies NodeAvailability<typeof schema, never>;
 
   test("reads every nonempty queue for an all-messages body", () => {
     const body = {};
     nodePolicies.set(body, { inputMode: "all-messages" });
     const inputs = nodeInputs(body, candidate);
     assert.deepEqual(inputs, messageInputs(candidate));
-    assert.deepEqual([...inputs.keys()], [a]);
+    assert.deepEqual([...inputs.keys()], [a.id, b.id]);
   });
 
-  test("uses the trigger plan for a body without a policy", () => {
-    const inputs = nodeInputs({}, candidate);
-    assert.deepEqual(inputs, triggerInputs(candidate));
-    assert.deepEqual([...inputs.keys()], [b]);
-    assert.deepEqual(nodeInputs(undefined, candidate), inputs);
+  test("uses the trigger plan unless the policy reads all messages", () => {
+    const persistent = {};
+    nodePolicies.set(persistent, { persistent: true });
+    for (const body of [undefined, {}, persistent]) {
+      const inputs = nodeInputs(body, candidate);
+      assert.deepEqual(inputs, triggerInputs(candidate));
+      assert.deepEqual([...inputs.keys()], [b.id]);
+    }
   });
 });

@@ -56,14 +56,27 @@ test("checkRequest rejects axes out of canonical order", () => {
   );
 });
 
-test("checkRequest rejects a probe node path with an empty segment", () => {
-  const request = baseRequest();
-  request.objective.metric.node = "a//b";
-  assert.throws(() => checkRequest(request), {
-    name: "TypeError",
-    message: 'probe node path "a//b" has an empty segment',
-  });
+test("checkRequest rejects duplicate axes through its schema", () => {
+  assert.throws(
+    () => checkRequest(baseRequest({ axes: ["scheduler", "scheduler"] })),
+    { name: "TypeError", message: /^invalid optimization request at \/axes/ },
+  );
 });
+
+test.each(["/a", "a/", "a//b"])(
+  "checkRequest rejects the empty segment of probe node path %s",
+  (node) => {
+    const objective = baseRequest();
+    objective.objective.metric.node = node;
+    const constraint = baseRequest();
+    constraint.constraints[0].metric.node = node;
+    for (const request of [objective, constraint])
+      assert.throws(() => checkRequest(request), {
+        name: "TypeError",
+        message: `probe node path "${node}" has an empty segment`,
+      });
+  },
+);
 
 test("checkRequest requires allowedModels only for the ladder axis", () => {
   assert.throws(() => checkRequest(baseRequest({ allowedModels: [] })), {
