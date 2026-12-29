@@ -331,7 +331,7 @@ const isAgent = (
 ): node is Extract<NodeSpec, { kind?: "agent" }> =>
   node.kind !== "graph" && node.kind !== "emit" && node.kind !== "code";
 
-/** Edge `id` of `edges`; parse guarantees every referenced edge is declared. */
+/** Return edge `id` from `edges`; throw `DataflowDefinitionError` if absent. */
 export function edgeOf(edges: ReadonlyMap<string, Edge>, id: string): Edge {
   const edge = edges.get(id);
   if (edge === undefined)
