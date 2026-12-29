@@ -4,18 +4,20 @@ import { DataflowNodeError, NodeId } from "dataflow-engine";
 import { cancellation, settleAll } from "../src/agent-operations.ts";
 
 describe("settleAll", () => {
-  test("starts every member synchronously in order", async () => {
-    const started: string[] = [];
+  test("resolves only after every member completes", async () => {
+    const gate = Promise.withResolvers<void>();
+    let settled = false;
     const operation = settleAll(
-      ["a", "b"],
-      (member) => {
-        started.push(member);
-        return Promise.resolve();
-      },
+      [gate.promise, undefined],
+      (member) => member,
       "Graph failed",
-    );
+    ).then(() => {
+      settled = true;
+    });
 
-    assert.deepEqual(started, ["a", "b"]);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(settled, false);
+    gate.resolve();
     await operation;
   });
 
@@ -46,30 +48,23 @@ describe("settleAll", () => {
   });
 
   test("reports failures in member order rather than settlement order", async () => {
-    const settled: number[] = [];
-    const failures = [new Error("member 1"), new Error("member 2")];
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
+    const firstError = new Error("member 1");
+    const secondError = new Error("member 2");
     const operation = settleAll(
-      [1, 2],
-      (member) =>
-        new Promise((_, reject) => {
-          setTimeout(
-            () => {
-              settled.push(member);
-              reject(failures[member - 1]);
-            },
-            member === 1 ? 20 : 1,
-          );
-        }),
+      [first, second],
+      (gate) => gate.promise,
       "Graph failed",
     );
+    second.reject(secondError);
+    first.reject(firstError);
 
     await assert.rejects(operation, (error) => {
       assert.ok(error instanceof AggregateError);
-      assert.deepEqual(settled, [2, 1]);
-      assert.deepEqual(
-        error.errors.map((failure: Error) => failure.message),
-        ["member 1", "member 2"],
-      );
+      assert.equal(error.errors.length, 2);
+      assert.equal(error.errors[0], firstError);
+      assert.equal(error.errors[1], secondError);
       return true;
     });
   });
@@ -86,47 +81,32 @@ describe("settleAll", () => {
 describe("cancellation", () => {
   const worker = NodeId.create("Worker");
 
-  test("preserves the error when the signal is not aborted", () => {
-    const controller = new AbortController();
-    const error = new Error("failure");
-    const wrapped = new DataflowNodeError(worker, error);
-
-    for (const failure of [error, wrapped])
-      assert.equal(cancellation(controller.signal, failure), failure);
-  });
-
-  test("returns the abort reason when it is the error", () => {
-    const controller = new AbortController();
+  test("returns the abort reason through zero, one or two node errors", () => {
     const reason = new Error("cancelled");
-    controller.abort(reason);
-
-    assert.equal(
-      cancellation(controller.signal, reason),
-      controller.signal.reason,
-    );
-  });
-
-  test("unwraps the abort reason from one or two node errors", () => {
-    const controller = new AbortController();
-    const reason = new Error("cancelled");
-    controller.abort(reason);
+    const signal = AbortSignal.abort(reason);
     const wrapped = new DataflowNodeError(worker, reason);
     const nested = new DataflowNodeError(worker, wrapped);
 
-    for (const error of [wrapped, nested])
-      assert.equal(
-        cancellation(controller.signal, error),
-        controller.signal.reason,
-      );
+    for (const error of [reason, wrapped, nested])
+      assert.equal(cancellation(signal, error), reason);
   });
 
-  test("preserves unrelated errors and their node wrappers after abort", () => {
-    const controller = new AbortController();
-    controller.abort(new Error("cancelled"));
-    const error = new Error("cancelled");
-    const wrapped = new DataflowNodeError(worker, error);
+  test.each([
+    ["a live", new AbortController().signal],
+    ["an aborted", AbortSignal.abort(new Error("cancelled"))],
+  ])(
+    "preserves unrelated errors and their node wrappers under %s signal",
+    (_, signal) => {
+      const error = new Error("cancelled");
+      const wrapped = new DataflowNodeError(worker, error);
 
-    for (const failure of [error, wrapped])
-      assert.equal(cancellation(controller.signal, failure), failure);
+      for (const failure of [error, wrapped])
+        assert.equal(cancellation(signal, failure), failure);
+    },
+  );
+
+  test("preserves a node error caused by undefined under a live signal", () => {
+    const wrapped = new DataflowNodeError(worker, undefined);
+    assert.equal(cancellation(new AbortController().signal, wrapped), wrapped);
   });
 });
