@@ -43,7 +43,11 @@ import {
   ModelLadder,
   uniformLadder,
 } from "../../node-policy.js";
-import { type DeterministicNode, finalText } from "../../syntax/build.js";
+import {
+  type DeterministicNode,
+  edgeOf,
+  finalText,
+} from "../../syntax/build.js";
 import { parse } from "../../syntax/parse.js";
 import source from "../workflows/optimizer.yml" with { type: "text" };
 import {
@@ -1371,7 +1375,7 @@ class OptimizerController {
     policy,
     context,
   }) => {
-    const out = context.#edgeOf(edges, EDGES.initial);
+    const out = edgeOf(edges, EDGES.initial);
     // biome-ignore lint/correctness/useYield: publish the initial state and finish on the first activation.
     return new Deterministic<TSchema, unknown>(async function* () {
       return new FinalMessages([Message.create(out, context.#session.initial)]);
@@ -1383,12 +1387,12 @@ class OptimizerController {
     policy,
     context,
   }) => {
-    const schema = context.#edgeOf(edges, EDGES.initial).schema;
+    const schema = edgeOf(edges, EDGES.initial).schema;
     const [assignment, awaiting, final] = [
       EDGES.assignment,
       EDGES.awaiting,
       EDGES.terminal,
-    ].map((id) => context.#edgeOf(edges, id)) as [
+    ].map((id) => edgeOf(edges, id)) as [
       Edge<TSchema, unknown>,
       Edge<TSchema, unknown>,
       Edge<TSchema, unknown>,
@@ -1419,8 +1423,8 @@ class OptimizerController {
     policy,
     context,
   }) => {
-    const schema = context.#edgeOf(edges, EDGES.awaiting).schema;
-    const out = context.#edgeOf(edges, EDGES.feedback);
+    const schema = edgeOf(edges, EDGES.awaiting).schema;
+    const out = edgeOf(edges, EDGES.feedback);
     const complete = EdgeId.create(EDGES.complete);
     return new Deterministic<TSchema, unknown>(
       async function* (): NodeGenerator<TSchema, unknown> {
@@ -1487,7 +1491,7 @@ class OptimizerController {
     policy,
     context,
   }) => {
-    const schema = context.#edgeOf(edges, EDGES.terminal).schema;
+    const schema = edgeOf(edges, EDGES.terminal).schema;
     return new Deterministic<TSchema, unknown>(
       async function* (): NodeGenerator<TSchema, unknown> {
         const inputs = yield [];
@@ -1499,12 +1503,6 @@ class OptimizerController {
       policy,
     );
   };
-
-  #edgeOf(edges: ReadonlyMap<string, Edge<TSchema, unknown>>, id: string) {
-    const edge = edges.get(id);
-    if (edge === undefined) throw new Error(`optimizer.yml lacks edge ${id}`);
-    return edge;
-  }
 
   /** The single valid state message across `ids`, as every continuation requires. */
   #onlyState(
