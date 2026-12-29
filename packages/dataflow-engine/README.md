@@ -320,7 +320,13 @@ Prerequisites: Bun, Docker with Compose, and the junco workspace, which holds th
    bun install --frozen-lockfile
    ```
 
-2. Run Opik separately. The workspace's root `docker-compose.yml` does not run Opik; it runs only Iggy, Prometheus, Grafana and grafana-proxy, and Iggy does not accept Opik traces. Make an Opik deployment reachable at `http://localhost:5173/api` (the default the examples use) or at the URL in `OPIK_URL_OVERRIDE`.
+2. Run Opik separately. The workspace's root `docker-compose.yml` does not run Opik; it runs only Iggy, Prometheus, Grafana and grafana-proxy, and Iggy does not accept Opik traces. To run it locally on Linux, follow [Opik local deployment](https://www.comet.com/docs/opik/self-host/local_deployment) and start it from the root of a separate Opik checkout:
+
+   ```sh
+   ./opik.sh
+   ```
+
+   The examples use `http://localhost:5173/api` by default; set `OPIK_URL_OVERRIDE` to the API URL of any other Opik deployment.
 
 3. Run the example:
 
@@ -333,7 +339,7 @@ Prerequisites: Bun, Docker with Compose, and the junco workspace, which holds th
 
 4. Open the UI of the separately run Opik deployment (`http://localhost:5173` by default), choose project **dataflow-engine** → **Logs** → **Traces**, and open the `examples/fibonacci` row. The **Agent graph** panel below the span list shows nodes `0`, `1` and `2`, the `fibSeed` and `fibOut` edges and the `fibLoop` self-loop; each `1 #n` span holds one activation's delivered input and emitted output.
 
-5. On a disposable development deployment, stop the stack with `docker compose -f docker-compose.yml stop` from the workspace root. Leave shared services running.
+5. If you started a local Opik deployment for this example, stop it with `./opik.sh --stop` from the Opik checkout ([Opik local deployment](https://www.comet.com/docs/opik/self-host/local_deployment)). Leave shared services running.
 
 ## License
 
