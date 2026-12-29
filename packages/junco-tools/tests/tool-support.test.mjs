@@ -76,23 +76,49 @@ test("boundedToolResult keeps short text and the result reference without trunca
     details: { result },
   });
   assert.equal(bounded.details.result, result);
-  assert.equal(Object.hasOwn(bounded.details, "truncation"), false);
 });
 
-test("boundedToolResult records line truncation and appends the line-limit notice", () => {
-  const lines = Array.from({ length: 3_000 }, (_, i) => `line ${i}`);
+test("boundedToolResult truncates by lines only past 2000 lines", () => {
+  const expected = Array.from({ length: 2_000 }, (_, i) => `l${i}`).join("\n");
   const result = { n: 1 };
-  const bounded = boundedToolResult(lines.join("\n"), result);
-  const expected = lines.slice(0, 2_000).join("\n");
+  assert.deepEqual(boundedToolResult(expected, result), {
+    content: [{ type: "text", text: expected }],
+    details: { result },
+  });
+  const bounded = boundedToolResult(`${expected}\noverflow`, result);
   assert.deepEqual(bounded.content, [
     { type: "text", text: `${expected}\n\n[2000 line limit reached]` },
   ]);
   assert.equal(bounded.details.result, result);
   assert.equal(bounded.details.truncation.truncated, true);
   assert.equal(bounded.details.truncation.truncatedBy, "lines");
-  assert.equal(bounded.details.truncation.totalLines, 3_000);
+  assert.equal(bounded.details.truncation.totalLines, 2_001);
   assert.equal(bounded.details.truncation.outputLines, 2_000);
   assert.equal(bounded.details.truncation.content, expected);
+});
+
+test("boundedToolResult truncates by bytes only past 50KB and keeps whole lines", () => {
+  const fits = `head\n${"x".repeat(51_195)}`;
+  const result = { n: 1 };
+  assert.deepEqual(boundedToolResult(fits, result), {
+    content: [{ type: "text", text: fits }],
+    details: { result },
+  });
+  const bounded = boundedToolResult(`${fits}x`, result);
+  assert.deepEqual(bounded.content, [
+    { type: "text", text: "head\n\n[50.0KB limit reached]" },
+  ]);
+  assert.equal(bounded.details.result, result);
+  const { truncation } = bounded.details;
+  assert.equal(truncation.truncated, true);
+  assert.equal(truncation.truncatedBy, "bytes");
+  assert.equal(truncation.content, "head");
+  assert.equal(truncation.totalBytes, 51_201);
+  assert.equal(truncation.outputBytes, 4);
+  assert.equal(truncation.totalLines, 2);
+  assert.equal(truncation.outputLines, 1);
+  assert.equal(truncation.lastLinePartial, false);
+  assert.equal(truncation.firstLineExceedsLimit, false);
 });
 
 test("boundedToolResult records byte truncation when the first line exceeds the limit", () => {
@@ -119,6 +145,9 @@ test("tool input and output checks preserve valid objects and identify schema vi
     assert.equal(check("t", schema, valid), valid);
     assert.throws(() => check("t", schema, { a: "x" }), {
       message: `Invalid t ${kind}: /a must be number`,
+    });
+    assert.throws(() => check("t", schema, null), {
+      message: `Invalid t ${kind}: must be object`,
     });
   }
 });
@@ -199,6 +228,21 @@ test("withNativeSignal forwards cancellation but awaits native settlement before
   await rejection;
 });
 
+test("withNativeSignal returns a native success that settles after the caller aborted", async () => {
+  const controller = new AbortController();
+  const native = Promise.withResolvers();
+  const result = { n: 1 };
+  let nativeSignal;
+  const running = withNativeSignal(controller.signal, (signal) => {
+    nativeSignal = signal;
+    return native.promise;
+  });
+  controller.abort();
+  assert.equal(nativeSignal.aborted, true);
+  native.resolve(result);
+  assert.equal(await running, result);
+});
+
 test("withNativeSignal preserves non-cancellation failures and cleans up forwarding", async () => {
   const controller = new AbortController();
   const failure = new Error("native failure");
@@ -227,7 +271,7 @@ test("trackPromise retains a pending promise until fulfilment and returns it unc
   assert.equal(pending.has(promise), false);
 });
 
-test("trackPromise removes a rejected promise without swallowing its failure", async () => {
+test("trackPromise removes a rejected promise and still rejects for an awaiting caller", async () => {
   const pending = new Set();
   const failure = new Error("work failed");
   let reject;

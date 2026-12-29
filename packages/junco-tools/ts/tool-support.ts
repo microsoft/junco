@@ -161,7 +161,12 @@ export async function withNativeSignal<T>(
   }
 }
 
-/** Add `promise` to `pending` until it settles; returns `promise`. */
+/**
+ * Add `promise` to `pending` until it settles; returns `promise`.
+ *
+ * Tracking marks a rejection as handled, so only a caller awaiting the
+ * returned promise observes it; a dropped promise fails silently.
+ */
 export function trackPromise<T>(
   pending: Set<Promise<unknown>>,
   promise: Promise<T>,
@@ -172,6 +177,14 @@ export function trackPromise<T>(
   return promise;
 }
 
+function violationDetail(
+  error: { instancePath: string; message: string } | undefined,
+): string {
+  if (!error) return "";
+  const location = error.instancePath === "" ? "" : `${error.instancePath} `;
+  return `: ${location}${error.message}`;
+}
+
 /** `input` typed by `schema`, or an `Invalid <tool> input` error naming the first violation. */
 export function checkToolInput<S extends TSchema>(
   tool: string,
@@ -180,9 +193,7 @@ export function checkToolInput<S extends TSchema>(
 ): Static<S> {
   if (Value.Check(schema, input)) return input;
   const [error] = Value.Errors(schema, input);
-  throw new Error(
-    `Invalid ${tool} input${error ? `: ${error.instancePath} ${error.message}` : ""}`,
-  );
+  throw new Error(`Invalid ${tool} input${violationDetail(error)}`);
 }
 
 /** `output` typed by `schema`, or an `Invalid <name> output` error naming the first violation. */
@@ -193,9 +204,7 @@ export function checkToolOutput<T extends TSchema>(
 ): Static<T> {
   if (Value.Check(schema, output)) return output;
   const [error] = Value.Errors(schema, output);
-  throw new Error(
-    `Invalid ${name} output${error ? `: ${error.instancePath} ${error.message}` : ""}`,
-  );
+  throw new Error(`Invalid ${name} output${violationDetail(error)}`);
 }
 
 export { DEFAULT_MAX_BYTES, truncateHead, truncateLine };
