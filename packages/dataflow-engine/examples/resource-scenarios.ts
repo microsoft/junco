@@ -142,9 +142,13 @@ export async function runTokenRace(
     R3: 300,
     join: 0,
   };
+  const costOf = (id: string): number => {
+    const cost = tokenEstimate[id];
+    if (cost === undefined) throw new Error(`no token estimate for ${id}`);
+    return cost;
+  };
   const inner = choose<void, typeof StringSchema, string, never>({
-    rank: (_snapshot, a, b) =>
-      (tokenEstimate[a] ?? 0) - (tokenEstimate[b] ?? 0),
+    rank: (_snapshot, a, b) => costOf(a) - costOf(b),
     width: () => 1,
   });
   const scheduler: Scheduler<void, typeof StringSchema, string, never> = async (
