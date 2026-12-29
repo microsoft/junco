@@ -609,7 +609,7 @@ function validate(value: unknown, fail: Fail = reject): JuncoDocument {
           "sink-result",
         );
       // Neither source deliveries nor one-shot emit publications produce a result.
-      const result = returns ?? predecessors[0] ?? "";
+      const result = returns ?? predecessors[0];
       if (result === "$source" || spec.nodes[result]?.kind === "emit")
         fail(
           returns === undefined
@@ -656,7 +656,7 @@ function validate(value: unknown, fail: Fail = reject): JuncoDocument {
           ? `reference one of its inbound edges: ${list(inboundIds)}`
           : `add an edge into "${id}" first`;
         for (const [, e] of node.prompt?.matchAll(PLACEHOLDER) ?? [])
-          if (!inboundIds.includes(e ?? ""))
+          if (!inboundIds.includes(e))
             fail(
               `${nodePath}/prompt`,
               `Node "${id}" prompt references edge "${e}" which is not one of its inbound edges`,
