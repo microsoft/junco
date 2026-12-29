@@ -796,20 +796,18 @@ function validate(value: unknown, fail: Fail = reject): JuncoDocument {
     const [first] = blocked;
     if (first !== undefined) {
       const sink = first === "$sink";
-      const at =
-        first === "$source"
-          ? `${path}/source`
-          : sink
-            ? spec.sink
-              ? `${path}/sink`
-              : path
-            : nodeAt(blocked);
-      const trigger =
-        first === "$source"
-          ? spec.source?.trigger
-          : sink
-            ? spec.sink?.trigger
-            : spec.nodes[first]?.trigger;
+      let at: string;
+      let trigger: TriggerSpec | undefined;
+      if (first === "$source") {
+        at = `${path}/source`;
+        trigger = spec.source?.trigger;
+      } else if (sink) {
+        at = spec.sink ? `${path}/sink` : path;
+        trigger = spec.sink?.trigger;
+      } else {
+        at = nodeAt(blocked);
+        trigger = spec.nodes[first]?.trigger;
+      }
       fail(
         trigger === undefined ? at : `${at}/trigger`,
         `Cannot start under the declared triggers: ${list(blocked)}`,
