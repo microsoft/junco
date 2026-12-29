@@ -1410,20 +1410,34 @@ async fn eof_queued_if_shell_cancels_only_a_selected_wait_frame_product_divergen
     let handler = Arc::new(RequestHandler::new());
     let _requester_access_guard =
         handler.begin_test_detached_requester_access(4251, AccessMode::ReadWrite);
-    let input = b"run-shell 'sleep 1'\nif-shell -F 1 { set-buffer -b eof-queued-finite-branch done } { wait-for eof-queued-unselected-wait }\nif-shell -F 1 { wait-for eof-queued-selected-wait ; set-buffer -b eof-queued-after-wait must-not-run } { set-buffer -b eof-queued-fallback must-not-run }\nset-buffer -b eof-queued-later-frame done\n";
+    let input = b"set-buffer -b eof-queued-active done\nif-shell -F 1 { set-buffer -b eof-queued-finite-branch done } { wait-for eof-queued-unselected-wait }\nif-shell -F 1 { wait-for eof-queued-selected-wait ; set-buffer -b eof-queued-after-wait must-not-run } { set-buffer -b eof-queued-fallback must-not-run }\nset-buffer -b eof-queued-later-frame done\n";
+    let pause = crate::handler::scripting_support::install_queue_exact_target_capture_pause(
+        &handler,
+        "set-buffer",
+    );
     let mut control = ControlClient::open(&handler, 4251, input, 1);
+    pause.wait_until_reached().await;
 
     control.close_input().await;
     control
         .read_promptly("queued wait branches do not retain the transport")
         .await;
+    assert!(
+        !control.task.is_finished(),
+        "the held active frame keeps the queue drain running after transport EOF"
+    );
+    pause.release.notify_one();
     tokio::time::timeout(CONTROL_TEST_TIMEOUT, control.task)
         .await
         .expect("EOF queue drains before timeout")
         .expect("control task joins")
         .expect("queued frames drain independently");
 
-    for name in ["eof-queued-finite-branch", "eof-queued-later-frame"] {
+    for name in [
+        "eof-queued-active",
+        "eof-queued-finite-branch",
+        "eof-queued-later-frame",
+    ] {
         let expectation = format!("buffer {name} must exist");
         assert_buffer(&handler, name, b"done", &expectation).await;
     }
@@ -1683,11 +1697,16 @@ async fn eof_after_deferred_exit_with_removed_registration_finishes_only_active_
         register_control(&handler, requester_pid, plain_upgrade(0), event_tx.clone()).await;
     let _requester_access_guard =
         handler.begin_test_detached_requester_access(requester_pid, AccessMode::ReadWrite);
-    let marker = unique_temp_path("control-eof-deferred-exit");
+    let directory = tempfile::tempdir_in("/tmp").expect("create active command directory");
+    let marker = directory.path().join("marker");
+    let release = directory.path().join("release");
+    // Only the release file lets the command finish; the iteration cap and the directory's
+    // removal merely stop it after a failed test.
     let command = format!(
-        "new-session -s {session}\nrun-shell 'printf started > {}; sleep 2; printf done >> {}'\nset-buffer -b eof-after-deferred-exit must-not-run\n",
-        marker.display(),
-        marker.display()
+        "new-session -s {session}\nrun-shell 'printf started > {marker}; i=0; while [ -d {directory} ] && [ ! -e {release} ] && [ \"$i\" -lt 400 ]; do sleep 0.05; i=$((i+1)); done; [ -e {release} ] || exit 1; printf done >> {marker}'\nset-buffer -b eof-after-deferred-exit must-not-run\n",
+        directory = directory.path().display(),
+        marker = marker.display(),
+        release = release.display(),
     );
     let mut control = ControlClient::forward(
         &handler,
@@ -1771,6 +1790,12 @@ async fn eof_after_deferred_exit_with_removed_registration_finishes_only_active_
         rendered.ends_with("%exit\n"),
         "the deferred Exit remains terminal: {rendered:?}"
     );
+    assert_eq!(
+        std::fs::read_to_string(&marker).expect("read active command marker"),
+        "started",
+        "the active command is still held after transport close"
+    );
+    std::fs::write(&release, b"").expect("release the active command");
 
     tokio::time::timeout(CONTROL_TEST_TIMEOUT, control.task)
         .await
@@ -1788,7 +1813,6 @@ async fn eof_after_deferred_exit_with_removed_registration_finishes_only_active_
         "a queued frame after deferred Exit must never run",
     )
     .await;
-    let _ = std::fs::remove_file(marker);
 }
 
 #[tokio::test]
