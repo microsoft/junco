@@ -21,7 +21,7 @@ const CARRIAGE_RETURN = 0x0d;
 const UTF8 = new TextDecoder("utf-8", { fatal: true });
 
 /** Upstream stdio options with the working directory already resolved. */
-export interface ShellMuxStdioTransportOptions extends StdioTransportOptions {
+interface ShellMuxStdioTransportOptions extends StdioTransportOptions {
   readonly cwd: string;
   /**
    * Close by cancelling the server, discarding every effect of its managed command, instead

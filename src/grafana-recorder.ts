@@ -121,7 +121,7 @@ const attribute = (key: string, value: string) => ({
   value: { stringValue: value },
 });
 
-export type ProfileMetricPoint = {
+type ProfileMetricPoint = {
   attributes: { key: string; value: { stringValue: string } }[];
   timeUnixNano: string;
   asDouble?: number;

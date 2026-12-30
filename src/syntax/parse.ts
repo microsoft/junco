@@ -35,7 +35,7 @@ export type ParseOptions = {
   /** The file name diagnostics show for YAML text (default `<yaml>`). */
   readonly sourceName?: string;
 };
-export const PARAM = /\{\{\s*params\.([A-Za-z_]\w*)\s*\}\}/g;
+const PARAM = /\{\{\s*params\.([A-Za-z_]\w*)\s*\}\}/g;
 
 /** A plain `<<` key: a merge, never a duplicate of another merge or a document field. */
 const mergeKey = (node: unknown) =>

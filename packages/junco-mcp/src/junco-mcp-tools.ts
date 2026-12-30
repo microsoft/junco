@@ -493,7 +493,7 @@ const HASH_LENGTH = 8;
  * Upstream reduces every transport failure to `McpConnectionClosedError`; restore the
  * failure that actually ended the connection (for example a Marsh policy denial).
  */
-export function restoreTerminalError(
+function restoreTerminalError(
   error: unknown,
   terminalError: (() => Error | undefined) | undefined,
 ): unknown {

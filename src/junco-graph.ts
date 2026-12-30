@@ -74,7 +74,7 @@ type NestedNode<N extends TSchema, T> = Extract<
   { readonly state: NestedContext<N, T>; readonly step?: never }
 >;
 
-export function isNestedContext<N extends TSchema, T>(
+function isNestedContext<N extends TSchema, T>(
   value: unknown,
 ): value is NestedContext<N, T> {
   return (

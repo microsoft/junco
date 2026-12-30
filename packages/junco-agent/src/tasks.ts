@@ -30,12 +30,12 @@ import {
 } from "./junco-agent.js";
 
 /** What a scope queues for its caller, one native follow-up each. */
-export type TaskNotice =
+type TaskNotice =
   | (TaskResult & { readonly type: "task_result" })
   | { readonly type: "task_batch_complete"; readonly ids: readonly string[] };
 
 /** Where an admission placed its work: the ledgers and recorder it captured. */
-export type TaskPlacement = {
+type TaskPlacement = {
   readonly usage: UsageContext | undefined;
   readonly recorder:
     | ProfileRecorder<
