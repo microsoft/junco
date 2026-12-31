@@ -11,7 +11,7 @@ export type {
   DataflowStepTrace,
   DataflowTracer,
 } from "./dataflow-tracer.js";
-export { Edge } from "./edges.js";
+export { checkPayload, Edge } from "./edges.js";
 export { DataflowDefinitionError, DataflowNodeError } from "./errors.js";
 export type { Identifiable } from "./identifiable.js";
 export type { EdgeId as EdgeIdType, NodeId as NodeIdType } from "./identity.js";

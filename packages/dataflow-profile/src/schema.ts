@@ -1,6 +1,5 @@
-import { DataflowDefinitionError, RESOURCE_KINDS, type ResourceKind } from "dataflow-engine";
+import { checkPayload, DataflowDefinitionError, RESOURCE_KINDS, type ResourceKind } from "dataflow-engine";
 import { Type, type TSchema } from "typebox";
-import { Value } from "typebox/value";
 import { makeProfile } from "./predict.js";
 import type { PinsFile, ProfilesFile, Sample } from "./types.js";
 import { UNITS } from "./units.js";
@@ -105,12 +104,7 @@ function parse(text: string, schema: TSchema, context: string): unknown {
     if (!(error instanceof SyntaxError)) throw error;
     throw new DataflowDefinitionError(`${context}: ${error.message}`);
   }
-  if (!Value.Check(schema, value)) {
-    const [error] = Value.Errors(schema, value);
-    throw new DataflowDefinitionError(
-      `${context}: ${error ? `${error.instancePath || "/"} ${error.message}` : "invalid value"}`,
-    );
-  }
+  checkPayload(schema, value, context);
   return value;
 }
 
