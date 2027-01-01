@@ -2726,6 +2726,84 @@ test("memory: availability probes do not validate queued text, call SQLite, or s
   }
 });
 
+test("memory: nonstandard topology fails before execution", async () => {
+  await using fixture = await realMemory();
+  let execution: Execution | undefined;
+  try {
+    await assert.rejects(
+      async () => {
+        execution = await JuncoGraph.fromYaml(
+          {
+            graph: {
+              source: { routes: { assignment: ["$source~>Memory"] } },
+              sink: { stream: true },
+              nodes: { Memory: { kind: "code" } },
+              edges: [
+                {
+                  from: "$source",
+                  to: "Memory",
+                  kind: "message",
+                  schema: {},
+                },
+                {
+                  from: "Memory",
+                  to: "$sink",
+                  kind: "message",
+                  schema: {},
+                },
+              ],
+            },
+          },
+          yamlOptions(schedules.memory({ memory: fixture.memory })),
+        );
+      },
+      {
+        constructor: TypeError,
+        message: "Memory requires a standard memory workflow topology",
+      },
+    );
+    assert.deepEqual(fixture.calls, []);
+  } finally {
+    if (execution) await closeWorkflow(execution);
+  }
+});
+
+test("memory: fan-out rejects value assignment edges before execution", async () => {
+  await using fixture = await realMemory();
+  const controller = schedules.memory({ memory: fixture.memory });
+  let execution: Execution | undefined;
+  try {
+    await assert.rejects(
+      async () => {
+        execution = await JuncoGraph.fromYaml(
+          workflows.memoryFanOut,
+          yamlOptions({
+            code: {
+              ...controller.code,
+              Memory: (context) => {
+                // YAML rejects source value edges; exercise the controller's own guard.
+                const id = "$source~>MemoryAssignment";
+                const edge = context.edges.get(id);
+                assert.ok(edge);
+                const edges = new Map(context.edges);
+                edges.set(id, graph.Edge.value(id, edge.schema));
+                return controller.code.Memory({ ...context, edges });
+              },
+            },
+          }),
+        );
+      },
+      {
+        constructor: TypeError,
+        message: "MemoryFanOut requires message edge $source~>MemoryAssignment",
+      },
+    );
+    assert.deepEqual(fixture.calls, []);
+  } finally {
+    if (execution) await closeWorkflow(execution);
+  }
+});
+
 test("memory: missing persistence tools fail before execution", async () => {
   for (const missing of ["save_memory", "search_memory"]) {
     await using fixture = await realMemory();
@@ -2734,12 +2812,18 @@ test("memory: missing persistence tools fail before execution", async () => {
       makeTools(...args).filter((tool) => tool.name !== missing);
     let execution: Execution | undefined;
     try {
-      await assert.rejects(async () => {
-        execution = await JuncoGraph.fromYaml(
-          workflows.memoryFanOut,
-          yamlOptions(schedules.memory({ memory: fixture.memory })),
-        );
-      }, TypeError);
+      await assert.rejects(
+        async () => {
+          execution = await JuncoGraph.fromYaml(
+            workflows.memoryFanOut,
+            yamlOptions(schedules.memory({ memory: fixture.memory })),
+          );
+        },
+        {
+          constructor: TypeError,
+          message: "Memory requires save_memory and search_memory tools",
+        },
+      );
       assert.deepEqual(fixture.calls, []);
     } finally {
       if (execution) await closeWorkflow(execution);
