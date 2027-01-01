@@ -163,6 +163,53 @@ async fn idle_close_and_reopen_advance_versions_and_reject_delayed_old_diagnosti
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_early_empty_push_stays_provisional_after_a_long_gap_between_calls() {
+    let (root, tool) = fixture(
+        json!({"mode":"initial-empty,no-pull","diagnosticDelayMs":150}),
+        false,
+    )
+    .await;
+    std::fs::write(
+        root.path().join("seed/a.fixture"),
+        "// ERROR real diagnostic\n",
+    )
+    .unwrap();
+    tool.execute(
+        input(LspAction::Hover, Some("a.fixture")),
+        &ManagedCancellation::default(),
+    )
+    .await
+    .unwrap();
+    {
+        // Age the document past the 12 s project-load allowance without sleeping.
+        let mut state = tool.state.lock().await;
+        let client = &mut state.runtime.clients[0];
+        let gap = Duration::from_secs(13);
+        for document in client.documents.values_mut() {
+            document.opened -= gap;
+        }
+        for published in client.diagnostics.values_mut() {
+            assert!(published.diagnostics.is_empty());
+            published.received -= gap;
+        }
+        assert_eq!(client.diagnostics.len(), 1);
+    }
+    let result = tool
+        .execute(
+            input(LspAction::Diagnostics, Some("a.fixture")),
+            &ManagedCancellation::default(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        result.text.starts_with("1 diagnostics (1 errors)"),
+        "{}",
+        result.text
+    );
+    tool.close().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn rust_readiness_gets_its_configured_polling_budget_after_the_generic_wait() {
     let (root, tool) = fixture(json!({"progressDelayMs":30000}), true).await;
     // This starts the real client without the semantic action's generic project wait.

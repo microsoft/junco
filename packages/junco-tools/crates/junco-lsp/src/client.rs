@@ -332,6 +332,8 @@ pub(crate) struct Client {
     pub ready: bool,
     pub rust_ready: bool,
     pub last_use: Instant,
+    /// Start of the current call; between calls the server is stopped and nothing is read.
+    listening: Instant,
 }
 impl Client {
     fn new(identity: String, config: ServerConfig, child: ManagedChild) -> Self {
@@ -361,6 +363,7 @@ impl Client {
             ready: false,
             rust_ready: false,
             last_use: Instant::now(),
+            listening: Instant::now(),
         }
     }
     fn enqueue(&mut self, value: &impl Serialize) -> Result<u64, LspError> {
@@ -482,21 +485,20 @@ impl Client {
     fn current_diagnostics(&self, uri: &str) -> Option<&[Diagnostic]> {
         let document = self.documents.get(uri)?;
         let published = self.diagnostics.get(uri)?;
+        // Only time spent listening shows that no newer report follows.
+        let quiet = published.received.max(self.listening).elapsed() >= Duration::from_millis(250);
         // A first/reopened empty report can precede analysis for the very same version.
         if published.diagnostics.is_empty()
             && (document.version == 1 || document.reopened)
-            && document.opened.elapsed() < Duration::from_secs(12)
-            && (!self.project_loaded || published.received.elapsed() < Duration::from_millis(250))
+            && (!quiet
+                || (!self.project_loaded && document.opened.elapsed() < Duration::from_secs(12)))
         {
             return None;
         }
         if let Some(version) = published.version {
             return (version == document.version).then_some(published.diagnostics.as_slice());
         }
-        if published.received.elapsed() < Duration::from_millis(250) {
-            return None;
-        }
-        Some(&published.diagnostics)
+        quiet.then_some(published.diagnostics.as_slice())
     }
     pub fn is_rust(&self) -> bool {
         self.config
@@ -556,6 +558,10 @@ impl Runtime {
         wait: Duration,
     ) -> Result<LspResult, LspError> {
         self.deadline = deadline;
+        let listening = Instant::now();
+        for client in &mut self.clients {
+            client.listening = listening;
+        }
         if self.context.is_none() {
             let cwd = self.construction_cwd.as_ref().map_err(|reason| {
                 LspError::Tool(format!("cannot determine construction cwd: {reason}"))

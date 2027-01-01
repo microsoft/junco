@@ -448,3 +448,23 @@ async fn initial_empty_pushes_wait_for_analysis_but_quiet_ready_clean_reports_su
         tool.close().await.unwrap();
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn time_between_calls_does_not_make_an_early_empty_push_current() {
+    let _active = ACTIVE.acquire().await.unwrap();
+    for mode in ["initial-empty,no-pull", "initial-empty,unversioned,no-pull"] {
+        // The delay outlasts the hover call, so only the empty push is read before the gap.
+        let fixture = Fixture::new(json!({"mode":mode,"diagnosticDelayMs":150}));
+        std::fs::write(fixture.seed.join("a.fixture"), "// ERROR real diagnostic\n").unwrap();
+        let tool = fixture.tool().await;
+        execute(&tool, input(LspAction::Hover)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let result = execute(&tool, input(LspAction::Diagnostics)).await.unwrap();
+        assert!(
+            result.text.starts_with("1 diagnostics (1 errors)"),
+            "{mode}: {}",
+            result.text
+        );
+        tool.close().await.unwrap();
+    }
+}
