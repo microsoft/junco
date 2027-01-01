@@ -254,6 +254,13 @@ test("a process label is cut only when it exceeds 160 characters, ellipsis inclu
   expect(processLabel("x".repeat(161))).toBe(`${"x".repeat(159)}…`);
 });
 
+test("a process label cut never splits an emoji", () => {
+  const cut = (prefix: number) => processLabel(`${"x".repeat(prefix)}😀😀😀`);
+  expect(cut(157)).toBe(`${"x".repeat(157)}😀…`);
+  expect(cut(158)).toBe(`${"x".repeat(158)}…`);
+  expect(cut(159)).toBe(`${"x".repeat(159)}…`);
+});
+
 const build = {
   kind: "process",
   graph: 1,

@@ -225,13 +225,16 @@ function withLive(
   };
 }
 
+/** The first `max` UTF-16 units of `text` plus an ellipsis; a surrogate pair at the cut is dropped whole. */
 export function truncate(text: string, max = 120): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text;
+  return text.length > max
+    ? `${text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "")}…`
+    : text;
 }
 
 const PROCESS_LABEL_LIMIT = 160;
 
-/** `label` in at most `PROCESS_LABEL_LIMIT` characters, ellipsis included. */
+/** `label` in at most `PROCESS_LABEL_LIMIT` UTF-16 units, ellipsis included. */
 export function processLabel(label: string): string {
   return label.length > PROCESS_LABEL_LIMIT
     ? truncate(label, PROCESS_LABEL_LIMIT - 1)

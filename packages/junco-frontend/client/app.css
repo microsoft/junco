@@ -170,6 +170,7 @@ details {
 }
 summary {
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 summary:hover {
   color: var(--accent);
