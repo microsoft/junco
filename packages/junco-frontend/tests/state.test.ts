@@ -9,6 +9,7 @@ import {
   processStatus,
   reduce,
   type State,
+  truncate,
   unseen,
 } from "../client/state.ts";
 import type { FrontendEvent, FrontendEventBody } from "../server/index.ts";
@@ -252,6 +253,23 @@ test("a process label is cut only when it exceeds 160 characters, ellipsis inclu
   for (const length of [0, 159, 160])
     expect(processLabel("x".repeat(length))).toBe("x".repeat(length));
   expect(processLabel("x".repeat(161))).toBe(`${"x".repeat(159)}…`);
+});
+
+test("a process label cut never splits an emoji", () => {
+  const cut = (prefix: number) => processLabel(`${"x".repeat(prefix)}😀😀😀`);
+  expect(cut(157)).toBe(`${"x".repeat(157)}😀…`);
+  expect(cut(158)).toBe(`${"x".repeat(158)}…`);
+});
+
+test("a cut drops a flag, skin tone or joined emoji whole", () => {
+  for (const emoji of ["🇺🇸", "👍🏽", "👨\u200d👩\u200d👧"]) {
+    const fits = "x".repeat(120 - emoji.length);
+    expect(truncate(`${fits}${emoji}yy`)).toBe(`${fits}${emoji}…`);
+    for (let kept = 1; kept < emoji.length; kept++) {
+      const prefix = "x".repeat(120 - kept);
+      expect(truncate(`${prefix}${emoji}yy`)).toBe(`${prefix}…`);
+    }
+  }
 });
 
 const build = {

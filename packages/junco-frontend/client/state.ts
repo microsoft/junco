@@ -225,13 +225,24 @@ function withLive(
   };
 }
 
+const graphemes = new Intl.Segmenter();
+
+/** At most `max` UTF-16 units of `text` plus an ellipsis; a grapheme crossing the cut is dropped whole. */
 export function truncate(text: string, max = 120): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text;
+  if (text.length <= max) return text;
+  let end = 0;
+  // Where the crossing grapheme starts depends on no text past the code point at `max`.
+  // Iterates because JavaScriptCore's `containing(max)` misses a boundary before an emoji.
+  for (const { segment } of graphemes.segment(text.slice(0, max + 2))) {
+    if (end + segment.length > max) break;
+    end += segment.length;
+  }
+  return `${text.slice(0, end)}…`;
 }
 
 const PROCESS_LABEL_LIMIT = 160;
 
-/** `label` in at most `PROCESS_LABEL_LIMIT` characters, ellipsis included. */
+/** `label` in at most `PROCESS_LABEL_LIMIT` UTF-16 units, ellipsis included. */
 export function processLabel(label: string): string {
   return label.length > PROCESS_LABEL_LIMIT
     ? truncate(label, PROCESS_LABEL_LIMIT - 1)
