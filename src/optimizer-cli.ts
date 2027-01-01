@@ -19,8 +19,14 @@ const EXIT: Record<NonNullable<OptimizationState["stop"]>["kind"], number> = {
   cancelled: 130,
 };
 const SIGNALS = { SIGINT: 130, SIGTERM: 143 } as const;
-const describe = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+const describe = (error: unknown): string => {
+  if (!(error instanceof Error)) return String(error);
+  const parts = [error.message];
+  if (error.cause !== undefined) parts.push(describe(error.cause));
+  if (error instanceof AggregateError)
+    parts.push(...error.errors.map(describe));
+  return parts.join("\n");
+};
 
 async function main(args: readonly string[]): Promise<number> {
   const [path, ...extra] = args;
